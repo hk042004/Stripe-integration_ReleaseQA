@@ -103,7 +103,6 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
   const created = await stripeRequest(config.key, "checkout/sessions", checkout, {
     mode: "subscription",
     "line_items[0][price]": price,
-    "payment_method_types[0]": "card",
     client_reference_id: workspaceId,
     "subscription_data[metadata][release_qa_workspace]": workspaceId,
     "subscription_data[metadata][release_qa_attempt]": pending.attempt_id,

@@ -111,7 +111,6 @@ export async function packCheckout(session: OwnerSession, workspaceId: string, p
     mode: "payment",
     "line_items[0][price]": price,
     "line_items[0][quantity]": "1",
-    "payment_method_types[0]": "card",
     client_reference_id: workspaceId,
     "metadata[release_qa_workspace]": workspaceId,
     "metadata[release_qa_attempt]": attempt.attempt_id,

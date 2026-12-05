@@ -12,13 +12,14 @@ import { BrowserReviewRepository } from "../lib/repository";
 import { download, handoff, report } from "../lib/export";
 import { Inspector, Preview, Results } from "./workspace";
 import { UploadReview } from "./upload-review";
+import { DashboardFrame, Landing, Overview, type AppView } from "./updated-shell";
 
 const repository = new BrowserReviewRepository();
 const sampleId = "gujarati-asset-survey";
 const newReview = (): Review => ({ version: 1, id: sampleId, scope: defaults, runs: [], revisions: [], retests: [] });
 
 export default function Page() {
-  const [uploadMode, setUploadMode] = useState(false);
+  const [view, setView] = useState<AppView>("landing");
   const [review, setReview] = useState<Review | null>(null);
   const [recent, setRecent] = useState<Review | null>(null);
   const [draft, setDraft] = useState(defaults);
@@ -113,17 +114,25 @@ export default function Page() {
     if (format === "full") download("release-qa-handoff.html", handoff(markdown, correctedHtml, activeWidth), "text/html");
   }
 
+  const startSample = () => { setView("sample"); if (!review) { setReview(newReview()); openScope(defaults); } };
+
   return <>
-    <header className="topbar">
-      <a href="/" className="brand"><span aria-hidden="true">✓</span> Release QA</a>
-      <span className="top-label">Review workspace</span>
-      <button onClick={() => setUploadMode(value => !value)}>{uploadMode ? "Bundled sample" : "Upload HTML"}</button>
-      {run && <button disabled={!!busy} onClick={() => { setPresent(!present); setMode(revision || chosen.length ? "Compare" : "Original"); }}>
-        {present ? "Exit present mode" : "Present"}
-      </button>}
-    </header>
-    <main>
-      {uploadMode ? <UploadReview onBack={() => setUploadMode(false)} /> : <>
+    {view === "landing" ? <Landing navigate={setView} startSample={startSample} /> :
+    <DashboardFrame view={view} navigate={setView}>
+      {view === "upload" ? <UploadReview onBack={() => setView("reviews")} /> :
+      view === "overview" ? <Overview review={review} navigate={setView} startSample={startSample} /> :
+      view === "reviews" ? <section className="dashboard-page"><div className="page-title"><div><h1>Reviews</h1><p>Open a review or start with an HTML screen.</p></div><button className="primary" onClick={() => setView("upload")}>Upload HTML</button></div>
+        <div className="panel"><h2>{workflow.title} · Gujarati sample</h2><p>{run ? `${run.results.filter(item => item.status === "pass").length} of ${run.results.length} checks passed` : "Not run yet"}</p>
+          <button onClick={() => { setView("sample"); if (!review) setReview(newReview()); }}>Open sample review</button></div></section> :
+      view === "handoffs" ? <section className="dashboard-page"><h1>Handoffs</h1><p>Export files from a completed review.</p>
+        <div className="panel"><h2>{workflow.title}</h2><p>{run ? passed ? "Verified retest available." : "Review instructions available. Corrected exports need a passing retest." : "Run the sample review to create a handoff."}</p>
+          {run ? <button onClick={() => setView("sample")}>Open export options</button> : <button onClick={startSample}>Run sample review</button>}</div></section> :
+      view === "billing" || view === "organization" ? <section className="dashboard-page"><h1>{view === "billing" ? "Billing" : "Organization"}</h1>
+        <p>{view === "billing" ? "Manage the workspace, subscription, prepaid credits, and AI usage." : "Sign in to manage your shared workspace."}</p>
+        <SharedWorkspace review={null} localBusy={false} onLoad={() => {}} /></section> : <>
+      <div className="sample-toolbar"><button onClick={() => setView("reviews")}>← All reviews</button>
+        {run && <button disabled={!!busy} onClick={() => { setPresent(!present); setMode(revision || chosen.length ? "Compare" : "Original"); }}>
+          {present ? "Exit present mode" : "Present"}</button>}</div>
       <div role="status" className="sr-only">{notice}</div>
       {storage && <p className="message">{storage}</p>}
       {!review ? <section className="welcome">
@@ -205,7 +214,7 @@ export default function Page() {
           } : undefined} />
       </div>
       </>}
-    </main>
+    </DashboardFrame>}
     <dialog ref={scopeDialog} onCancel={event => { if (pending.current) event.preventDefault(); }}>
       <form onSubmit={event => { event.preventDefault(); void measure("scan"); }}>
         <div className="section-head"><h2>Review scope</h2><button type="button" disabled={!!busy} onClick={() => scopeDialog.current?.close()}>Close</button></div>

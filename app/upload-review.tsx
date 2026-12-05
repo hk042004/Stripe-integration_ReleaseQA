@@ -47,7 +47,7 @@ export function UploadReview({ onBack }: { onBack: () => void }) {
     setBusy(true); setError("");
     try {
       // A static, script-free iframe is measured at each selected width.
-      const measured = await scan(upload.html, scope, "upload", rule => rule === "overflow" ? "html" : "button", name.trim());
+      const measured = await scan(upload.html, scope, "upload", () => "html", name.trim(), true);
       setRun(measured);
       setWidth(scope.widths[0]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The review could not be completed."); }

@@ -45,7 +45,7 @@ test("a grammar review is billed once and a replay does not call the model again
       geminiCalls += 1;
       expect(target.search).toBe("");
       expect(headers.get("x-goog-api-key")).toBe(settings.GEMINI_API_KEY);
-      expect(target.pathname).toContain("gemini-2.5-flash");
+      expect(target.pathname).toContain("gemini-3.5-flash-lite");
       return Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify({
         summary: "The label is natural.",
         cases: [{ id: "case-1", assessment: "clear", notes: "Natural.", suggestion: "changed" }],

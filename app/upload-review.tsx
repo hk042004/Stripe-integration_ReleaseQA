@@ -5,6 +5,7 @@ import { rules, widths, type RuleId, type Run, type Scope } from "../lib/contrac
 import { scan } from "../lib/measurement";
 import { prepareUpload, type PreparedUpload } from "../lib/upload";
 import { Preview, Results } from "./workspace";
+import { SharedWorkspace } from "./shared-workspace";
 
 const names = { gu: "Gujarati", ta: "Tamil" } as const;
 
@@ -83,10 +84,14 @@ export function UploadReview({ onBack }: { onBack: () => void }) {
       <div className="controls upload-actions"><button disabled={step === 1 || busy} onClick={() => { setError(""); setStep(value => value - 1); }}>Back</button>
         {step < 4 ? <button className="primary" onClick={next}>Continue</button> :
           <button className="primary" disabled={busy || !name.trim()} onClick={() => void start()}>{busy ? "Measuring…" : "Run review"}</button>}</div>
-    </div> : <><p className="message">Uploaded screens currently support layout measurements and a safe preview. Automated fixes and shared saving for uploads are the next integration step.</p>
+    </div> : <><p className="message">Uploaded screens support layout measurements and AI grammar review. Automated fixes and shared saving for uploads are still being connected.</p>
       <div className="upload-results"><Preview widths={run.scope.widths} width={width} onWidth={setWidth} mode="Original" onMode={() => {}}
         original={upload!.html} proposed={upload!.html} hasProposed={false}/>
         <Results run={run} passed={false}/></div>
+      <SharedWorkspace review={null} localBusy={busy} onLoad={() => {}} languageCases={[{
+        id: "uploaded-screen-copy", locale: locale as "gu" | "ta", title: name,
+        copy: upload!.copy, guidance: "Review grammar, tone, and naturalness of the translated interface copy.", status: "pending",
+      }]}/>
       <button onClick={() => { setRun(null); setStep(3); }}>Edit scope and rerun</button></>}
   </section>;
 }

@@ -1,6 +1,6 @@
 export type PreparedUpload = {
   name: string; html: string; title: string; detected: "gu" | "ta" | null;
-  counts: { gu: number; ta: number }; removed: number;
+  counts: { gu: number; ta: number }; removed: number; copy: string;
 };
 
 const external = /(?:https?:)?\/\//i;
@@ -38,5 +38,5 @@ export async function prepareUpload(file: File): Promise<PreparedUpload> {
   const language = doc.documentElement.lang.toLowerCase();
   const detected = language.startsWith("gu") && gu ? "gu" : language.startsWith("ta") && ta ? "ta" : gu >= 6 && gu >= ta ? "gu" : ta >= 6 ? "ta" : null;
   const title = (doc.title || file.name.replace(/\.html?$/i, "")).trim().slice(0, 80);
-  return { name: file.name, html: "<!doctype html>\n" + doc.documentElement.outerHTML, title, detected, counts: { gu, ta }, removed };
+  return { name: file.name, html: "<!doctype html>\n" + doc.documentElement.outerHTML, title, detected, counts: { gu, ta }, removed, copy: text.slice(0, 4000) };
 }

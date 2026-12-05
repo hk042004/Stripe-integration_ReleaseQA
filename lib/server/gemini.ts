@@ -6,7 +6,7 @@ const modelName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 
 export function geminiConfigured() {
   const key = process.env.GEMINI_API_KEY?.trim();
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = process.env.GEMINI_TEXT_MODEL?.trim() || "gemini-3.5-flash-lite";
   return !!key && key.length >= 20 && !/\s/.test(key) && modelName.test(model);
 }
 
@@ -16,7 +16,7 @@ export function geminiConfig() {
   }
   return {
     key: process.env.GEMINI_API_KEY!.trim(),
-    model: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+    model: process.env.GEMINI_TEXT_MODEL?.trim() || "gemini-3.5-flash-lite",
   };
 }
 

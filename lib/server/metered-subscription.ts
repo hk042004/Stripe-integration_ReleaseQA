@@ -110,7 +110,7 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
     success_url: url,
     cancel_url: url,
     expires_at: String(expiresAt),
-  }, "release-qa-metered-" + pending.attempt_id);
+  }, "release-qa-metered-v2-" + pending.attempt_id);
   await store(config, table + "?" + workspaceFilter + "&attempt_id=eq." + pending.attempt_id,
     rows, write("PATCH", { checkout_id: created.id }));
   return { status: created.status, url: created.url };

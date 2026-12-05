@@ -2,7 +2,7 @@
 
 ## Objective and scope
 
-The user clarified that AI billing should use actual API token consumption with a 30% markup over provider cost. The provider and model are pending confirmation. Calculate cost from returned input and output token counts, plus any cached input pricing. Persist the model, rate schedule, token counts, base cost, and marked up charge with each operation. Define rounding before mapping charges to Stripe's integer meter units. Raw token counts alone cannot determine the charge when input and output rates differ. The existing integer credit reporter needs revision before it is connected to an AI action.
+The user clarified that AI billing should use actual API token consumption with a 30% markup over provider cost. The chosen text model is Gemini 3.5 Flash-Lite. The chosen fix-image model is Gemini 3.1 Flash-Lite Image. Calculate cost from returned input and output token counts, plus any cached input pricing. Persist the model, rate schedule, token counts, base cost, and marked up charge with each operation. Define rounding before mapping charges to Stripe's integer meter units. Raw token counts alone cannot determine the charge when input and output rates differ. The existing integer credit reporter needs revision before it is connected to an AI action.
 
 Complete Release QA as a deployed Next.js product with its updated frontend, authenticated shared workspace, actual AI operation, AI credit accounting, Stripe sandbox subscriptions, metered usage, prepaid credit packs, webhooks, and end to end verification. The user asked for both pay after use and prepaid credit purchases. Preserve the existing layout review and export workflow while integrating the new frontend.
 
@@ -18,7 +18,7 @@ This repository is an incomplete prototype. Do not infer that a passing type che
 
 ## Current architecture
 
-The app is Next.js 16 with React 19 and TypeScript. `app/page.tsx`, `app/workspace.tsx`, and supporting `lib/` modules implement a deterministic visual QA review of the bundled Gujarati Asset Survey. Reviews, findings, fix previews, retests, and exports work through local browser state. `app/shared-workspace.tsx` adds Supabase email OTP sign in, shared review saving, acceptance, and the older flat invoice flow. `app/project-workspace.tsx` lists workspaces and projects and now exposes a subscription signup button when metered billing is configured.
+The app is Next.js 16 with React 19 and TypeScript. `app/page.tsx`, `app/workspace.tsx`, and supporting `lib/` modules implement a deterministic visual QA review of the bundled Gujarati Asset Survey. Reviews, findings, fix previews, retests, and exports work through local browser state. `app/shared-workspace.tsx` adds Supabase email/password sign in, account creation, and password reset, shared review saving, acceptance, and the older flat invoice flow. `app/project-workspace.tsx` lists workspaces and projects and now exposes a subscription signup button when metered billing is configured.
 
 The Supabase migrations create reviews, acceptances, flat invoice orders, workspaces, projects, metered accounts, AI usage receipts, and subscription Checkout attempts. The app uses Supabase REST with a server secret in `lib/server/supabase.ts`. Workspace ownership is checked in `lib/server/projects.ts`.
 
@@ -26,7 +26,7 @@ The Supabase migrations create reviews, acceptances, flat invoice orders, worksp
 
 The new subscription code is in `lib/server/metered-subscription.ts` and `app/api/workspaces/[id]/subscription/route.ts`. It validates a Stripe metered price, opens subscription Checkout, and maps Stripe customer/subscription IDs back to a workspace when a subscription webhook arrives. `lib/server/stripe.ts` verifies webhook signatures and dispatches subscription events or the older invoice events.
 
-`lib/server/ai-usage.ts` stores one receipt per operation ID and submits a Stripe `billing/meter_events` event named `ai_credits_consumed`. It is **not called from any product action**. There is no actual AI provider integration and no client/server operation that invokes an AI model. The deterministic layout scans are free.
+`lib/server/ai-usage.ts` stores one receipt per operation ID and submits a Stripe `billing/meter_events` event named `ai_credits_consumed`. It is **not called from any product action**. A server-side Gemini text-review function exists in lib/server/gemini-review.ts, but no product route invokes it yet. The image model is configured but no image-generation call exists. The deterministic layout scans are free.
 
 ## Critical gaps and defects to resolve
 
@@ -77,3 +77,4 @@ Create a test customer through the app. Complete subscription Checkout using a S
 ## Completion criteria
 
 The deployed app presents the updated frontend, authenticates users, creates and reflects a metered subscription, runs a real AI action, records its credit cost once, and shows matching Stripe usage and invoice data. Prepaid packs can be purchased and spent without duplicate charging. Webhook retries, canceled subscriptions, failed payments, and partial network failures leave consistent state. All required environment variables and migrations are present in the deployed environments. The user can demonstrate the complete flow with Stripe test data.
+

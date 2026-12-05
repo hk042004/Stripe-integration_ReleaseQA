@@ -11,12 +11,14 @@ import { conflicts, patch, patchedHtml } from "../lib/patch";
 import { BrowserReviewRepository } from "../lib/repository";
 import { download, handoff, report } from "../lib/export";
 import { Inspector, Preview, Results } from "./workspace";
+import { UploadReview } from "./upload-review";
 
 const repository = new BrowserReviewRepository();
 const sampleId = "gujarati-asset-survey";
 const newReview = (): Review => ({ version: 1, id: sampleId, scope: defaults, runs: [], revisions: [], retests: [] });
 
 export default function Page() {
+  const [uploadMode, setUploadMode] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [recent, setRecent] = useState<Review | null>(null);
   const [draft, setDraft] = useState(defaults);
@@ -115,11 +117,13 @@ export default function Page() {
     <header className="topbar">
       <a href="/" className="brand"><span aria-hidden="true">✓</span> Release QA</a>
       <span className="top-label">Review workspace</span>
+      <button onClick={() => setUploadMode(value => !value)}>{uploadMode ? "Bundled sample" : "Upload HTML"}</button>
       {run && <button disabled={!!busy} onClick={() => { setPresent(!present); setMode(revision || chosen.length ? "Compare" : "Original"); }}>
         {present ? "Exit present mode" : "Present"}
       </button>}
     </header>
     <main>
+      {uploadMode ? <UploadReview onBack={() => setUploadMode(false)} /> : <>
       <div role="status" className="sr-only">{notice}</div>
       {storage && <p className="message">{storage}</p>}
       {!review ? <section className="welcome">
@@ -200,6 +204,7 @@ export default function Page() {
             setNotice("Suggestion applied. A person still needs to approve the wording.");
           } : undefined} />
       </div>
+      </>}
     </main>
     <dialog ref={scopeDialog} onCancel={event => { if (pending.current) event.preventDefault(); }}>
       <form onSubmit={event => { event.preventDefault(); void measure("scan"); }}>

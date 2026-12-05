@@ -37,7 +37,16 @@ export async function stripeRequest<T>(
     headers, method: fields ? "POST" : "GET", body: fields ? new URLSearchParams(fields) : undefined,
     cache: "no-store", signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new RequestError(502, failure);
+  if (!response.ok) {
+    const result: unknown = await response.json().catch(() => null);
+    const error = result && typeof result === "object" && "error" in result ? result.error : null;
+    const code = error && typeof error === "object" && "code" in error && typeof error.code === "string"
+      ? error.code : null;
+    const detail = code && /^[a-z_]{3,60}$/.test(code) ? " (" + code + ")" : "";
+    const action = path.startsWith("prices/") ? "retrieve the metered price"
+      : path.startsWith("checkout/sessions") ? "open subscription Checkout" : "complete the billing request";
+    throw new RequestError(502, "Stripe could not " + action + " (HTTP " + response.status + ")" + detail + ". " + failure);
+  }
   return schema.parse(await response.json());
 }
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { LanguageCase, Review } from "../lib/contract";
 import { ProjectWorkspace } from "./project-workspace";
 import { activeEvidence } from "../lib/review-evidence";
-import { acceptedSchema, orderSchema, passwordSignIn, passwordSignUp, refreshAuthSession, requestPasswordReset, updatePassword,
+import { acceptedSchema, orderSchema, passwordSignIn, passwordSignUp, refreshAuthSession, resendConfirmation, requestPasswordReset, updatePassword,
   saveAuthSession, storedAuthSession, sharedRequest, sharedReview, SharedRequestError, workspaceConfig,
   type Order, type WorkspaceConfig } from "../lib/shared-client";
 
@@ -37,6 +37,10 @@ export function SharedWorkspace({ review, onLoad, localBusy, languageCases = [],
 
   useEffect(() => {
     const fragment = new URLSearchParams(window.location.hash.slice(1));
+    if (fragment.get("error_code") === "otp_expired") {
+      setError("That email link has expired or was already used. Request a new confirmation email below.");
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
     if (fragment.get("type") === "recovery" && fragment.get("access_token")) {
       setRecoveryToken(fragment.get("access_token")!);
       setAuthMode("new-password");
@@ -170,6 +174,13 @@ export function SharedWorkspace({ review, onLoad, localBusy, languageCases = [],
         {authMode !== "signin" && <button type="button" disabled={locked} onClick={() => setAuthMode("signin")}>Back to sign in</button>}
         {authMode !== "signup" && <button type="button" disabled={locked} onClick={() => setAuthMode("signup")}>Create account</button>}
         {authMode !== "reset" && <button type="button" disabled={locked} onClick={() => setAuthMode("reset")}>Forgot password?</button>}
+        {authMode === "signin" && <button type="button" disabled={locked || !email.trim()} onClick={() => {
+          if (!config.auth) return;
+          void perform("Sending confirmation email…", async () => {
+            await resendConfirmation(config.auth!, email.trim());
+            setStatus("A new confirmation email is on its way. Use the newest link.");
+          });
+        }}>Resend confirmation email</button>}
       </div>
     </form>}
     {token && <ProjectWorkspace token={token} meteredBilling={config?.meteredBilling === true}

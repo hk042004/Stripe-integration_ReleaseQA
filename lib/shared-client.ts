@@ -59,9 +59,15 @@ export async function passwordSignIn(auth: NonNullable<WorkspaceConfig["auth"]>,
 }
 
 export async function passwordSignUp(auth: NonNullable<WorkspaceConfig["auth"]>, email: string, password: string) {
-  const result = await authRequest(auth, "/auth/v1/signup", { email, password });
+  const result = await authRequest(auth, "/auth/v1/signup?redirect_to=" + encodeURIComponent(window.location.origin), { email, password });
   const session = authSession.safeParse(result);
   return session.success ? session.data : null;
+}
+
+export async function resendConfirmation(auth: NonNullable<WorkspaceConfig["auth"]>, email: string) {
+  await authRequest(auth, "/auth/v1/resend?redirect_to=" + encodeURIComponent(window.location.origin), {
+    type: "signup", email,
+  });
 }
 
 export async function refreshAuthSession(auth: NonNullable<WorkspaceConfig["auth"]>, refreshToken: string) {

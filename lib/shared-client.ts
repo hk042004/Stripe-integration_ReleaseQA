@@ -39,7 +39,18 @@ async function authRequest(auth: NonNullable<WorkspaceConfig["auth"]>, path: str
     body: JSON.stringify(body), cache: "no-store",
   });
   const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new Error("Authentication failed. Check your details and try again.");
+  if (!response.ok) {
+    const details = result && typeof result === "object" ? result as Record<string, unknown> : {};
+    const code = typeof details.error_code === "string" ? details.error_code : "";
+    if (code === "email_not_confirmed") throw new Error("Confirm your email using the link from Supabase, then sign in.");
+    if (code === "invalid_credentials") throw new Error("Email or password is incorrect. If you have not created an account, choose Create account.");
+    if (code === "signup_disabled") throw new Error("Account creation is disabled in Supabase Auth settings.");
+    if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit") {
+      throw new Error("Too many attempts. Wait a few minutes before trying again.");
+    }
+    if (response.status === 401 || response.status === 403) throw new Error("Sign-in was rejected. Check your account and email confirmation status.");
+    throw new Error("Authentication is unavailable (HTTP " + response.status + "). Check the Supabase Auth configuration.");
+  }
   return result;
 }
 

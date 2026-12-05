@@ -18,7 +18,7 @@ export const resultSchema = z.object({
   measured: z.number().nullable(), allowed: z.number().nullable(), selector: z.string(),
 });
 export type RuleResult = z.infer<typeof resultSchema>;
-const runSchema = z.object({
+export const runSchema = z.object({
   id: z.string(), label: z.string(), scope: scopeSchema, fixtureRevision: z.string(),
   ruleVersion: z.string(), results: z.array(resultSchema),
 });

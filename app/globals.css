@@ -139,5 +139,6 @@ dialog label { display: flex; gap: 7px; margin: 7px 0; }
 .dashboard-metrics strong { font-size: 32px; color: #4338a7; }
 .dashboard-panels { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .sample-toolbar { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.uploaded-list-item { margin-top: 12px; }
 @media (max-width: 1050px) { .landing-steps { grid-template-columns: repeat(2,minmax(0,1fr)); } .landing-hero { grid-template-columns: 1fr; } }
 @media (max-width: 720px) { .landing-nav { flex-wrap: wrap; } .landing-nav nav { order: 3; width: 100%; justify-content: space-between; } .landing-handoff { grid-template-columns: 1fr; } .dashboard-shell { display: block; } .dashboard-side { position: static; height: auto; padding: 10px; } .dashboard-side .dashboard-org, .dashboard-side > .primary, .dashboard-home { display: none; } .dashboard-side nav { display: flex; overflow-x: auto; } .dashboard-side nav button { white-space: nowrap; } .dashboard-mobile { display: flex; justify-content: space-between; padding: 10px; background: white; border-bottom: 1px solid #dbe1ed; } .dashboard-panels, .dashboard-metrics { grid-template-columns: 1fr; } }

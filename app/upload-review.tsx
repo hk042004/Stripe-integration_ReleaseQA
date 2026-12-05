@@ -6,18 +6,20 @@ import { scan } from "../lib/measurement";
 import { prepareUpload, type PreparedUpload } from "../lib/upload";
 import { Preview, Results } from "./workspace";
 import { SharedWorkspace } from "./shared-workspace";
+import { saveUploadedReview, type SavedUpload } from "../lib/upload-repository";
 
 const names = { gu: "Gujarati", ta: "Tamil" } as const;
 
-export function UploadReview({ onBack }: { onBack: () => void }) {
-  const [step, setStep] = useState(1);
-  const [upload, setUpload] = useState<PreparedUpload | null>(null);
-  const [locale, setLocale] = useState<"gu" | "ta" | "">("");
-  const [chosenWidths, setChosenWidths] = useState<number[]>([360, 390]);
-  const [chosenRules, setChosenRules] = useState<RuleId[]>(["clipping", "overflow"]);
-  const [name, setName] = useState("");
-  const [run, setRun] = useState<Run | null>(null);
-  const [width, setWidth] = useState(360);
+export function UploadReview({ onBack, initial, onSaved }: { onBack: () => void; initial?: SavedUpload | null; onSaved: (value: SavedUpload) => void }) {
+  const [step, setStep] = useState(initial ? 4 : 1);
+  const [upload, setUpload] = useState<PreparedUpload | null>(initial?.upload ?? null);
+  const [locale, setLocale] = useState<"gu" | "ta" | "">(initial?.locale ?? "");
+  const [chosenWidths, setChosenWidths] = useState<number[]>(initial?.run.scope.widths ?? [360, 390]);
+  const [chosenRules, setChosenRules] = useState<RuleId[]>(initial?.run.scope.rules ?? ["clipping", "overflow"]);
+  const [name, setName] = useState(initial?.name ?? "");
+  const [run, setRun] = useState<Run | null>(initial?.run ?? null);
+  const [width, setWidth] = useState(initial?.run.scope.widths[0] ?? 360);
+  const [activeId, setActiveId] = useState(initial?.id ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -50,6 +52,12 @@ export function UploadReview({ onBack }: { onBack: () => void }) {
       const measured = await scan(upload.html, scope, "upload", () => "html", name.trim(), true);
       setRun(measured);
       setWidth(scope.widths[0]);
+      try {
+        const saved: SavedUpload = { id: activeId || crypto.randomUUID(), name: name.trim(), locale, upload, run: measured, savedAt: new Date().toISOString() };
+        saveUploadedReview(saved);
+        setActiveId(saved.id);
+        onSaved(saved);
+      } catch { setError("Review completed, but browser storage is full or unavailable. Keep this tab open to retain it."); }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The review could not be completed."); }
     finally { setBusy(false); }
   }
@@ -92,6 +100,7 @@ export function UploadReview({ onBack }: { onBack: () => void }) {
         id: "uploaded-screen-copy", locale: locale as "gu" | "ta", title: name,
         copy: upload!.copy, guidance: "Review grammar, tone, and naturalness of the translated interface copy.", status: "pending",
       }]}/>
-      <button onClick={() => { setRun(null); setStep(3); }}>Edit scope and rerun</button></>}
+      <div className="controls"><button onClick={() => { setRun(null); setStep(3); }}>Edit scope and rerun</button>
+        <button onClick={() => { setUpload(null); setLocale(""); setName(""); setRun(null); setActiveId(""); setStep(1); }}>Start another upload</button></div></>}
   </section>;
 }

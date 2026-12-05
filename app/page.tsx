@@ -13,6 +13,7 @@ import { download, handoff, report } from "../lib/export";
 import { Inspector, Preview, Results } from "./workspace";
 import { UploadReview } from "./upload-review";
 import { DashboardFrame, Landing, Overview, type AppView } from "./updated-shell";
+import { readUploadedReviews, type SavedUpload } from "../lib/upload-repository";
 
 const repository = new BrowserReviewRepository();
 const sampleId = "gujarati-asset-survey";
@@ -20,6 +21,8 @@ const newReview = (): Review => ({ version: 1, id: sampleId, scope: defaults, ru
 
 export default function Page() {
   const [view, setView] = useState<AppView>("landing");
+  const [uploadedReviews, setUploadedReviews] = useState<SavedUpload[]>([]);
+  const [selectedUpload, setSelectedUpload] = useState<SavedUpload | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [recent, setRecent] = useState<Review | null>(null);
   const [draft, setDraft] = useState(defaults);
@@ -39,7 +42,11 @@ export default function Page() {
   useEffect(() => {
     repository.read(sampleId).then(setRecent).catch(() =>
       setStorage("The saved review could not be read. You can start a fresh sample."));
+    try { setUploadedReviews(readUploadedReviews()); }
+    catch { setStorage("Saved uploads could not be read. You can start a fresh review."); }
   }, []);
+
+  const navigate = (next: AppView) => { if (next === "upload") setSelectedUpload(null); setView(next); };
 
   const { run, revision, retest, applied, passed } = activeEvidence(review);
   const issues = run ? findings(run) : [];
@@ -117,13 +124,16 @@ export default function Page() {
   const startSample = () => { setView("sample"); if (!review) { setReview(newReview()); openScope(defaults); } };
 
   return <>
-    {view === "landing" ? <Landing navigate={setView} startSample={startSample} /> :
-    <DashboardFrame view={view} navigate={setView}>
-      {view === "upload" ? <UploadReview onBack={() => setView("reviews")} /> :
+    {view === "landing" ? <Landing navigate={navigate} startSample={startSample} /> :
+    <DashboardFrame view={view} navigate={navigate}>
+      {view === "upload" ? <UploadReview key={selectedUpload?.id ?? "new"} initial={selectedUpload} onBack={() => setView("reviews")}
+        onSaved={value => setUploadedReviews(items => [value, ...items.filter(item => item.id !== value.id)].slice(0, 3))} /> :
       view === "overview" ? <Overview review={review} navigate={setView} startSample={startSample} /> :
-      view === "reviews" ? <section className="dashboard-page"><div className="page-title"><div><h1>Reviews</h1><p>Open a review or start with an HTML screen.</p></div><button className="primary" onClick={() => setView("upload")}>Upload HTML</button></div>
+      view === "reviews" ? <section className="dashboard-page"><div className="page-title"><div><h1>Reviews</h1><p>Open a review or start with an HTML screen.</p></div><button className="primary" onClick={() => navigate("upload")}>Upload HTML</button></div>
         <div className="panel"><h2>{workflow.title} · Gujarati sample</h2><p>{run ? `${(retest ?? run).results.filter(item => item.status === "pass").length} of ${(retest ?? run).results.length} current checks passed${passed ? " · verified" : ""}` : "Not run yet"}</p>
-          <button onClick={() => { setView("sample"); if (!review) setReview(newReview()); }}>Open sample review</button></div></section> :
+          <button onClick={() => { setView("sample"); if (!review) setReview(newReview()); }}>Open sample review</button></div>
+        {uploadedReviews.map(item => <div className="panel uploaded-list-item" key={item.id}><h2>{item.name}</h2><p>{item.locale === "gu" ? "Gujarati" : "Tamil"} · {item.run.scope.widths.join(", ")}px · {item.run.results.filter(result => result.status === "pass").length}/{item.run.results.length} checks passed</p>
+          <button onClick={() => { setSelectedUpload(item); setView("upload"); }}>Open uploaded review</button></div>)}</section> :
       view === "handoffs" ? <section className="dashboard-page"><h1>Handoffs</h1><p>Export files from a completed review.</p>
         <div className="panel"><h2>{workflow.title}</h2><p>{run ? passed ? "Verified retest available." : "Review instructions available. Corrected exports need a passing retest." : "Run the sample review to create a handoff."}</p>
           {run ? <button onClick={() => setView("sample")}>Open export options</button> : <button onClick={startSample}>Run sample review</button>}</div></section> :

@@ -51,8 +51,8 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
   const workspace = await workspaceFor(session, workspaceId);
   if (workspace.role !== "owner") throw new RequestError(403, "Only workspace owners can manage billing.");
   const config = stripeConfig();
-  const price = process.env.STRIPE_METERED_PRICE_ID;
-  const origin = z.url({ protocol: /^https?$/ }).safeParse(process.env.APP_ORIGIN);
+  const price = process.env.STRIPE_METERED_PRICE_ID?.trim();
+  const origin = z.url({ protocol: /^https?$/ }).safeParse(process.env.APP_ORIGIN?.trim());
   if (!price?.match(/^price_[A-Za-z0-9]+$/) || !origin.success) {
     throw new RequestError(503, "Set the sandbox metered price and app origin to enable subscription signup.");
   }

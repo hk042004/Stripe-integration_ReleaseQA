@@ -34,7 +34,7 @@ const checkoutSession = z.object({
 });
 
 function packPrice(packId: CreditPackId) {
-  const price = process.env[packEnv[packId]] ?? "";
+  const price = process.env[packEnv[packId]]?.trim() ?? "";
   return /^price_[A-Za-z0-9]+$/.test(price) ? price : null;
 }
 
@@ -80,7 +80,7 @@ export async function packCheckout(session: OwnerSession, workspaceId: string, p
   if (member.role !== "owner") throw new RequestError(403, "Only workspace owners can buy credit packs.");
   const pack = creditPacks.find(item => item.id === packId);
   const price = pack ? packPrice(pack.id) : null;
-  const origin = z.url({ protocol: /^https?$/ }).safeParse(process.env.APP_ORIGIN);
+  const origin = z.url({ protocol: /^https?$/ }).safeParse(process.env.APP_ORIGIN?.trim());
   if (!pack || !price || !origin.success) {
     throw new RequestError(503, "Set the sandbox price and app origin for this credit pack.");
   }

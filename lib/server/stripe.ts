@@ -17,8 +17,8 @@ export const invoice = z.object({
 });
 
 export function stripeConfig() {
-  const key = process.env.STRIPE_SECRET_KEY;
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  const key = process.env.STRIPE_SECRET_KEY?.trim();
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
   const url = process.env.SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!key?.match(/^(sk|rk)_test_/) || !webhookSecret?.startsWith("whsec_") || !url || !secret) {

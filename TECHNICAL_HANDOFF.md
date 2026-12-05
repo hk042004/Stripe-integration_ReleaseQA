@@ -6,7 +6,7 @@ The user clarified that AI billing should use actual API token consumption with 
 
 Complete Release QA as a deployed Next.js product with its updated frontend, authenticated shared workspace, actual AI operation, AI credit accounting, Stripe sandbox subscriptions, metered usage, prepaid credit packs, webhooks, and end to end verification. The user asked for both pay after use and prepaid credit purchases. Preserve the existing layout review and export workflow while integrating the new frontend.
 
-This repository is an incomplete prototype. Do not infer that a passing type check means the billing flow works in Stripe. The Netlify site URL supplied by the user is `https://realeaseqa.netlify.app`. No successful live sandbox request, Supabase migration application, or redeployment of the recent code has been verified.
+This repository is an incomplete prototype. Do not infer that a passing type check means the billing flow works in Stripe. The deployment origin is configured through `APP_ORIGIN`. No successful live sandbox request or complete billing flow has been verified.
 
 ## Inputs and authority
 
@@ -38,7 +38,7 @@ The new subscription code is in `lib/server/metered-subscription.ts` and `app/ap
 6. **Old invoice path.** Remove or gate the fixed USD 3 invoice API and any related labels once metered billing replaces it. Keep historic order records readable if needed.
 7. **Frontend integration.** Adapt the forthcoming updated frontend into the app's existing components and state flow. Eliminate browser only Stripe and API simulations. Connect actual authentication, project/workspace selection, AI operation status, credit balance or usage, Checkout redirect, subscription status, and errors.
 8. **Stripe webhook coverage.** The user selected eight snapshot events in a Stripe sandbox destination, reportedly including `checkout.session.completed`, three `customer.subscription.*` events, and four invoice events. The current handler only processes subscription and legacy invoice events. Implement the prepaid Checkout event once prepaid packs are built. Validate that the destination, API version, URL, and signing secret match the deployed app.
-9. **Deployment and infrastructure.** Apply migrations 001 through 006 in order to the intended Supabase project. Set Netlify function environment values for `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_METERED_PRICE_ID`, and `APP_ORIGIN=https://realeaseqa.netlify.app`. Add any AI provider credential securely. Deploy the repository and confirm the Netlify build uses the current code. Never put secrets in source, chat, or the ZIP.
+9. **Deployment and infrastructure.** Confirm the Supabase migrations are applied to the intended project. Set Netlify function environment values for `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_METERED_PRICE_ID`, and `APP_ORIGIN` (the deployed site's HTTPS origin). Add any AI provider credential securely. Deploy the repository and confirm the Netlify build uses the current code. Never put secrets in source, chat, or the ZIP.
 
 ## Implementation sequence
 

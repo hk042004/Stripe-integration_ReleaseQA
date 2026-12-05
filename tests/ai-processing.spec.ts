@@ -210,7 +210,7 @@ test("a canceled subscription can open checkout again and a past-due subscriptio
   const settings = {
     SUPABASE_URL: "https://storage.example", SUPABASE_PUBLISHABLE_KEY: "test-publishable",
     SUPABASE_SECRET_KEY: "sb_secret_test", STRIPE_SECRET_KEY: "sk_test_example", STRIPE_WEBHOOK_SECRET: "whsec_example",
-    STRIPE_METERED_PRICE_ID: "price_meter", APP_ORIGIN: "https://realeaseqa.netlify.app",
+    STRIPE_METERED_PRICE_ID: "price_meter", APP_ORIGIN: "https://release-qa.example",
   };
   const old = Object.entries(settings).map(([key]) => [key, process.env[key]] as const);
   const realFetch = globalThis.fetch;

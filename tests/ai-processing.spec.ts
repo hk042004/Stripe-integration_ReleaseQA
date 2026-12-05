@@ -215,7 +215,9 @@ test("a canceled subscription can open checkout again and a past-due subscriptio
   const old = Object.entries(settings).map(([key]) => [key, process.env[key]] as const);
   const realFetch = globalThis.fetch;
   let stripePosts = 0;
-  let account = { active: true, subscription_status: "active" };
+  let account = { active: true, subscription_status: "active", stripe_subscription_id: "sub_previous" };
+  let checkoutId: string | null = null;
+  let checkoutComplete = false;
   const createdAt = new Date().toISOString();
   const attemptId = "11111111-1111-4111-8111-111111111111";
   Object.assign(process.env, settings);
@@ -228,9 +230,21 @@ test("a canceled subscription can open checkout again and a past-due subscriptio
       if (target.pathname === "/v1/prices/price_meter") return Response.json({
         livemode: false, active: true, recurring: { usage_type: "metered", meter: "mtr_test" },
       });
+      if (target.pathname === "/v1/checkout/sessions/cs_test_new") return Response.json({
+        id: "cs_test_new", livemode: false, status: checkoutComplete ? "complete" : "open",
+        url: checkoutComplete ? null : "https://checkout.stripe.com/c/pay/cs_test_new",
+        subscription: checkoutComplete ? "sub_new" : null,
+      });
+      if (target.pathname === "/v1/subscriptions/sub_new") return Response.json({
+        id: "sub_new", customer: "cus_new", livemode: false, status: "active",
+        metadata: { release_qa_workspace: workspaceId, release_qa_attempt: attemptId, release_qa_price: "price_meter" },
+        items: { data: [{ price: { id: "price_meter" } }] },
+      });
       if (target.pathname === "/v1/checkout/sessions" && init?.method === "POST") {
         stripePosts += 1;
         const form = init.body as URLSearchParams;
+        expect(form.has("payment_method_types[0]")).toBe(false);
+        expect(headers.get("idempotency-key")).toBe("release-qa-metered-v2-" + attemptId);
         const expires = Number(form.get("expires_at"));
         expect(expires).toBeGreaterThan(Math.floor(Date.now() / 1000) + 30 * 60);
         return Response.json({ id: "cs_test_new", livemode: false, status: "open", url: "https://checkout.stripe.com/c/pay/cs_test_new" });
@@ -241,11 +255,20 @@ test("a canceled subscription can open checkout again and a past-due subscriptio
     if (target.pathname.endsWith("/release_qa_workspace_members")) return Response.json([{
       workspace_id: workspaceId, role: "owner", workspace: { id: workspaceId, name: "QA" },
     }]);
-    if (target.pathname.endsWith("/release_qa_metered_accounts")) return Response.json([account]);
+    if (target.pathname.endsWith("/release_qa_metered_accounts")) {
+      if (init?.method === "POST") {
+        account = { active: true, subscription_status: "active", stripe_subscription_id: "sub_new" };
+        return Response.json([{ stripe_subscription_id: "sub_new" }]);
+      }
+      return Response.json([account]);
+    }
     if (target.pathname.endsWith("/release_qa_metered_checkout")) {
-      if (init?.method === "PATCH") return Response.json([{ attempt_id: attemptId, checkout_id: "cs_test_new", created_at: createdAt }]);
+      if (init?.method === "PATCH") {
+        checkoutId = "cs_test_new";
+        return Response.json([{ attempt_id: attemptId, checkout_id: checkoutId, created_at: createdAt }]);
+      }
       if (init?.method === "POST") return Response.json([]);
-      return Response.json([{ attempt_id: attemptId, checkout_id: null, created_at: createdAt }]);
+      return Response.json([{ attempt_id: attemptId, checkout_id: checkoutId, created_at: createdAt }]);
     }
     return Response.json({ error: "unexpected " + target.pathname }, { status: 500 });
   };
@@ -255,11 +278,15 @@ test("a canceled subscription can open checkout again and a past-due subscriptio
   try {
     expect(await (await call()).json()).toMatchObject({ status: "active", url: null });
     expect(stripePosts).toBe(0);
-    account = { active: false, subscription_status: "past_due" };
+    account = { active: false, subscription_status: "past_due", stripe_subscription_id: "sub_previous" };
     expect(await (await call()).json()).toMatchObject({ status: "inactive", subscriptionStatus: "past_due" });
     expect(stripePosts).toBe(0);
-    account = { active: false, subscription_status: "canceled" };
+    account = { active: false, subscription_status: "canceled", stripe_subscription_id: "sub_previous" };
     expect(await (await call()).json()).toMatchObject({ status: "open", url: "https://checkout.stripe.com/c/pay/cs_test_new" });
+    expect(stripePosts).toBe(1);
+    checkoutComplete = true;
+    expect(await (await call()).json()).toMatchObject({ status: "active", subscriptionStatus: "active" });
+    expect(account.stripe_subscription_id).toBe("sub_new");
     expect(stripePosts).toBe(1);
   } finally {
     globalThis.fetch = realFetch;

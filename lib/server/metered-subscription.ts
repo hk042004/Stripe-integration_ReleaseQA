@@ -10,6 +10,7 @@ const checkout = z.object({
   livemode: z.literal(false),
   status: z.enum(["open", "complete", "expired"]),
   url: z.url({ protocol: /^https$/, hostname: /^checkout\.stripe\.com$/ }).nullable(),
+  subscription: z.string().regex(/^sub_[A-Za-z0-9]+$/).nullable().optional(),
 });
 const attempt = z.object({
   attempt_id: z.uuid(),
@@ -65,9 +66,6 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
   const [account] = await store(config, "release_qa_metered_accounts?" + workspaceFilter + "&select=active,subscription_status", accountSchema);
   if (account?.active) return { status: "active" as const, url: null, subscriptionStatus: "active" };
   const recoverable = !account?.subscription_status || account.subscription_status === "canceled" || account.subscription_status === "incomplete_expired";
-  if (account && !recoverable) {
-    return { status: "inactive" as const, url: null, subscriptionStatus: account.subscription_status };
-  }
 
   const meteredPrice = await stripeRequest(config.key, "prices/" + price, z.object({
     livemode: z.literal(false),
@@ -93,9 +91,19 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
   }
   if (pending.checkout_id) {
     const saved = await stripeRequest(config.key, "checkout/sessions/" + pending.checkout_id, checkout);
-    if (saved.status === "open") return { status: "open" as const, url: saved.url };
+    if (saved.status === "complete" && saved.subscription) {
+      const current = await stripeRequest(config.key, "subscriptions/" + saved.subscription, subscription);
+      const updated = await syncMeteredSubscription(config, current);
+      if (!updated) throw new RequestError(503, "Stripe completed Checkout, but the subscription could not be linked to this workspace.");
+      if (updated && current.status === "active") return { status: "active" as const, url: null, subscriptionStatus: "active" };
+      return { status: "inactive" as const, url: null, subscriptionStatus: current.status };
+    }
+    if (saved.status === "open" && recoverable) return { status: "open" as const, url: saved.url };
     if (saved.status === "complete" && !account) return { status: "complete" as const, url: null };
-    pending = await rotate(pending);
+    if (recoverable) pending = await rotate(pending);
+  }
+  if (account && !recoverable) {
+    return { status: "inactive" as const, url: null, subscriptionStatus: account.subscription_status };
   }
   if (!freshCheckoutExpiry(pending.created_at)) pending = await rotate(pending);
   const expiresAt = freshCheckoutExpiry(pending.created_at);
@@ -129,6 +137,9 @@ export async function syncMeteredSubscription(config: ReturnType<typeof stripeCo
   if (!matchingAttempt.length) return false;
 
   const current = await stripeRequest(config.key, "subscriptions/" + event.data.id, subscription);
+  if (current.metadata.release_qa_workspace !== workspace.data ||
+      current.metadata.release_qa_attempt !== attemptId.data ||
+      current.metadata.release_qa_price !== price) return false;
   const priceMatches = current.items.data.some(item => item.price.id === price);
   const active = current.status === "active" && priceMatches;
   const status = active ? "active" : current.status === "active" ? "canceled" : current.status;

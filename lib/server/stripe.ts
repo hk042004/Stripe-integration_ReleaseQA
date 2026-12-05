@@ -95,6 +95,14 @@ export async function recordStripeEvent(request: Request) {
     return syncMeteredSubscription(config, data.object);
   }
   if (type === "checkout.session.completed") {
+    const completed = z.object({ mode: z.string(), subscription: z.string().nullable().optional() }).safeParse(data.object);
+    if (completed.success && completed.data.mode === "subscription") {
+      if (!completed.data.subscription?.match(/^sub_[A-Za-z0-9]+$/)) return false;
+      const current = await stripeRequest(config.key, "subscriptions/" + completed.data.subscription,
+        z.object({ id: z.string(), metadata: z.record(z.string(), z.string()) }));
+      const { syncMeteredSubscription } = await import("./metered-subscription");
+      return syncMeteredSubscription(config, current);
+    }
     const { grantPackFromSession } = await import("./credit-packs");
     return grantPackFromSession(config, data.object);
   }

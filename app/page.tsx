@@ -122,7 +122,7 @@ export default function Page() {
       {view === "upload" ? <UploadReview onBack={() => setView("reviews")} /> :
       view === "overview" ? <Overview review={review} navigate={setView} startSample={startSample} /> :
       view === "reviews" ? <section className="dashboard-page"><div className="page-title"><div><h1>Reviews</h1><p>Open a review or start with an HTML screen.</p></div><button className="primary" onClick={() => setView("upload")}>Upload HTML</button></div>
-        <div className="panel"><h2>{workflow.title} · Gujarati sample</h2><p>{run ? `${run.results.filter(item => item.status === "pass").length} of ${run.results.length} checks passed` : "Not run yet"}</p>
+        <div className="panel"><h2>{workflow.title} · Gujarati sample</h2><p>{run ? `${(retest ?? run).results.filter(item => item.status === "pass").length} of ${(retest ?? run).results.length} current checks passed${passed ? " · verified" : ""}` : "Not run yet"}</p>
           <button onClick={() => { setView("sample"); if (!review) setReview(newReview()); }}>Open sample review</button></div></section> :
       view === "handoffs" ? <section className="dashboard-page"><h1>Handoffs</h1><p>Export files from a completed review.</p>
         <div className="panel"><h2>{workflow.title}</h2><p>{run ? passed ? "Verified retest available." : "Review instructions available. Corrected exports need a passing retest." : "Run the sample review to create a handoff."}</p>

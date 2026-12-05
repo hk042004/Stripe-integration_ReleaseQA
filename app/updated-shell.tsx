@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Review } from "../lib/contract";
 import { fixture, workflow } from "../lib/fixture";
 import { patchedHtml } from "../lib/patch";
+import { activeEvidence } from "../lib/review-evidence";
 
 export type AppView = "landing" | "overview" | "reviews" | "upload" | "sample" | "handoffs" | "billing" | "organization";
 
@@ -61,13 +62,14 @@ export function DashboardFrame({ view, navigate, children }: { view: AppView; na
 }
 
 export function Overview({ review, navigate, startSample }: { review: Review | null; navigate: (view: AppView) => void; startSample: () => void }) {
-  const run = review?.runs.at(-1);
-  const failures = run?.results.filter(item => item.status === "fail").length ?? 0;
+  const { run, retest, passed } = activeEvidence(review);
+  const current = retest ?? run;
+  const failures = current?.results.filter(item => item.status === "fail").length ?? 0;
   return <div className="dashboard-page"><div className="page-title"><div><p className="eyebrow">Workspace</p><h1>Overview</h1><p>Release readiness across your multilingual screens.</p></div>
     <button className="primary" onClick={() => navigate("upload")}>Upload HTML</button></div>
-    <div className="dashboard-metrics"><article className="panel"><strong>{run ? 1 : 0}</strong><span>Reviews run</span></article><article className="panel"><strong>{failures}</strong><span>Layout failures</span></article>
+    <div className="dashboard-metrics"><article className="panel"><strong>{run ? 1 : 0}</strong><span>Reviews run</span></article><article className="panel"><strong>{failures}</strong><span>Current layout failures</span></article>
       <article className="panel"><strong>{run?.scope.widths.length ?? 0}</strong><span>Widths checked</span></article></div>
-    <div className="dashboard-panels"><section className="panel"><h2>Needs attention</h2>{run ? <><p>{workflow.title} · {failures} failed checks</p><button onClick={() => navigate("sample")}>Open review</button></> :
+    <div className="dashboard-panels"><section className="panel"><h2>{passed ? "Verified review" : "Needs attention"}</h2>{run ? <><p>{workflow.title} · {passed ? "all scoped checks passed" : `${failures} current failed checks`}</p><button onClick={() => navigate("sample")}>Open review</button></> :
       <><p>No review has been run in this browser yet.</p><button onClick={startSample}>Try the Gujarati sample</button></>}</section>
       <section className="panel"><h2>Start a review</h2><p>Upload a Gujarati or Tamil HTML screen, choose widths and rules, then run layout checks.</p><button onClick={() => navigate("upload")}>New review</button></section></div>
   </div>;

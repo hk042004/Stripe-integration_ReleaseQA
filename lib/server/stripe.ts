@@ -45,8 +45,11 @@ export async function stripeRequest<T>(
     const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
       ? error.message : null;
     const detail = code && /^[a-z_]{3,60}$/.test(code) ? " (" + code + ")" : "";
-    const safeMessage = message && message.length <= 300 && !/(?:sk_|rk_|whsec_|sb_secret_|https?:\/\/)/i.test(message)
-      ? " Stripe says: " + message : "";
+    const safeMessage = message
+      ? " Stripe says: " + message.slice(0, 300)
+        .replace(/https?:\/\/\S+/gi, "[URL]")
+        .replace(/\b(?:sk|rk)_(?:test|live)_\S+|\bwhsec_\S+|\bsb_secret_\S+/gi, "[redacted]")
+        .replace(/[\r\n\t]+/g, " ") : "";
     const action = path.startsWith("prices/") ? "retrieve the metered price"
       : path.startsWith("checkout/sessions") ? "open subscription Checkout" : "complete the billing request";
     throw new RequestError(502, "Stripe could not " + action + " (HTTP " + response.status + ")" + detail + "." + safeMessage + " " + failure);

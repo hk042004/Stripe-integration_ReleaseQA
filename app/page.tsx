@@ -192,8 +192,13 @@ export default function Page() {
           onChange={languageCases => save({ ...review, languageCases })} />}
       </>}
       <div hidden={present}>
-        <SharedWorkspace review={run ? review : null} localBusy={!!busy}
-          onLoad={value => { save(value); setChosen([]); setFindingId(""); setMode("Original"); }} />
+        <SharedWorkspace review={run ? review : null} languageCases={review?.languageCases ?? []} localBusy={!!busy}
+          onLoad={value => { save(value); setChosen([]); setFindingId(""); setMode("Original"); }}
+          onApplySuggestion={review ? (caseId, suggestion) => {
+            save({ ...review, languageCases: (review.languageCases ?? []).map(item =>
+              item.id === caseId && item.copy !== suggestion ? { ...item, copy: suggestion, status: "pending" } : item) });
+            setNotice("Suggestion applied. A person still needs to approve the wording.");
+          } : undefined} />
       </div>
     </main>
     <dialog ref={scopeDialog} onCancel={event => { if (pending.current) event.preventDefault(); }}>

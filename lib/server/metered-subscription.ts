@@ -36,6 +36,17 @@ const write = (method: "POST" | "PATCH", body: object, prefer = "return=represen
   method, headers: { "content-type": "application/json", prefer }, body: JSON.stringify(body),
 });
 
+const subscriptionStatus = z.enum(["active", "trialing", "past_due", "unpaid", "canceled", "incomplete", "incomplete_expired", "paused"]);
+
+export function freshCheckoutExpiry(createdAt: string, now = Date.now()) {
+  const created = Date.parse(createdAt);
+  if (!Number.isFinite(created)) return null;
+  const nowSeconds = Math.floor(now / 1000);
+  const proposed = Math.floor(created / 1000) + 2 * 60 * 60;
+  if (proposed < nowSeconds + 31 * 60 || proposed > nowSeconds + 24 * 60 * 60 - 60) return null;
+  return proposed;
+}
+
 export async function meteredCheckout(session: OwnerSession, workspaceId: string) {
   const workspace = await workspaceFor(session, workspaceId);
   if (workspace.role !== "owner") throw new RequestError(403, "Only workspace owners can manage billing.");
@@ -47,9 +58,16 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
   }
   const url = new URL("/", origin.data).href;
   const workspaceFilter = "workspace_id=eq." + workspaceId;
-  const existing = await store(config, "release_qa_metered_accounts?" + workspaceFilter,
-    z.array(z.object({ active: z.boolean() })).max(1));
-  if (existing.length) return { status: existing[0].active ? "active" : "inactive", url: null } as const;
+  const accountSchema = z.array(z.object({
+    active: z.boolean(),
+    subscription_status: subscriptionStatus.optional(),
+  })).max(1);
+  const [account] = await store(config, "release_qa_metered_accounts?" + workspaceFilter + "&select=active,subscription_status", accountSchema);
+  if (account?.active) return { status: "active" as const, url: null, subscriptionStatus: "active" };
+  const recoverable = !account?.subscription_status || account.subscription_status === "canceled" || account.subscription_status === "incomplete_expired";
+  if (account && !recoverable) {
+    return { status: "inactive" as const, url: null, subscriptionStatus: account.subscription_status };
+  }
 
   const meteredPrice = await stripeRequest(config.key, "prices/" + price, z.object({
     livemode: z.literal(false),
@@ -66,17 +84,22 @@ export async function meteredCheckout(session: OwnerSession, workspaceId: string
     write("POST", { workspace_id: workspaceId }, "resolution=ignore-duplicates,return=representation"));
   let [pending] = await store(config, table + "?" + workspaceFilter, rows);
   if (!pending) throw new RequestError(503, "Could not reserve a Checkout session.");
-  const filter = "&attempt_id=eq." + pending.attempt_id;
-  if (pending.checkout_id) {
-    const saved = await stripeRequest(config.key, "checkout/sessions/" + pending.checkout_id, checkout);
-    if (saved.status === "open") return { status: "open", url: saved.url } as const;
-    if (saved.status === "complete") return { status: "complete", url: null } as const;
-    [pending] = await store(config, table + "?" + workspaceFilter + filter, rows, write("PATCH", {
+  async function rotate(current: z.infer<typeof attempt>) {
+    const [rotated] = await store(config, table + "?" + workspaceFilter + "&attempt_id=eq." + current.attempt_id, rows, write("PATCH", {
       attempt_id: randomUUID(), checkout_id: null, created_at: new Date().toISOString(),
     }));
-    if (!pending) throw new RequestError(409, "Another tab is opening Checkout. Please try again.");
+    if (!rotated) throw new RequestError(409, "Another tab is opening Checkout. Please try again.");
+    return rotated;
   }
-  const expiresAt = Math.floor(Date.parse(pending.created_at) / 1000) + 2 * 60 * 60;
+  if (pending.checkout_id) {
+    const saved = await stripeRequest(config.key, "checkout/sessions/" + pending.checkout_id, checkout);
+    if (saved.status === "open") return { status: "open" as const, url: saved.url };
+    if (saved.status === "complete" && !account) return { status: "complete" as const, url: null };
+    pending = await rotate(pending);
+  }
+  if (!freshCheckoutExpiry(pending.created_at)) pending = await rotate(pending);
+  const expiresAt = freshCheckoutExpiry(pending.created_at);
+  if (!expiresAt) throw new RequestError(503, "Could not open Checkout.");
   const created = await stripeRequest(config.key, "checkout/sessions", checkout, {
     mode: "subscription",
     "line_items[0][price]": price,
@@ -107,14 +130,26 @@ export async function syncMeteredSubscription(config: ReturnType<typeof stripeCo
   if (!matchingAttempt.length) return false;
 
   const current = await stripeRequest(config.key, "subscriptions/" + event.data.id, subscription);
-  const active = current.status === "active" && current.items.data.some(item => item.price.id === price);
+  const priceMatches = current.items.data.some(item => item.price.id === price);
+  const active = current.status === "active" && priceMatches;
+  const status = active ? "active" : current.status === "active" ? "canceled" : current.status;
+  const [row] = await store(config, "release_qa_metered_accounts?" + filter + "&select=active,stripe_subscription_id,subscription_status",
+    z.array(z.object({
+      active: z.boolean(),
+      stripe_subscription_id: subscriptionId,
+      subscription_status: subscriptionStatus.optional(),
+    })).max(1));
+  const replace = !row || row.stripe_subscription_id === current.id || !row.active || current.status === "active";
+  if (!replace) return true;
   const account = {
-    workspace_id: workspace.data, stripe_customer_id: current.customer, stripe_subscription_id: current.id, active,
+    workspace_id: workspace.data,
+    stripe_customer_id: current.customer,
+    stripe_subscription_id: current.id,
+    active,
+    subscription_status: status,
   };
-  const stored = z.array(z.object({ active: z.boolean() })).max(1);
-  await store(config, "release_qa_metered_accounts?on_conflict=workspace_id", stored,
-    write("POST", account, "resolution=ignore-duplicates,return=representation"));
-  const updated = await store(config, "release_qa_metered_accounts?" + filter + "&stripe_subscription_id=eq." + current.id,
-    stored, write("PATCH", { active }));
-  return updated.length > 0;
+  const saved = await store(config, "release_qa_metered_accounts?on_conflict=workspace_id",
+    z.array(z.object({ stripe_subscription_id: subscriptionId })).max(1),
+    write("POST", account, "resolution=merge-duplicates,return=representation"));
+  return saved.some(item => item.stripe_subscription_id === current.id);
 }

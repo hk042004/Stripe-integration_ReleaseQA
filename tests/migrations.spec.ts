@@ -71,7 +71,9 @@ test("Postgres migrations freeze accepted reviews and record matching Stripe eve
     }
     expect(await recordUsage(2)).toEqual([]);
     await db.query(
-      "insert into public.release_qa_metered_accounts values ($1, 'cus_meter', 'sub_meter', true)", [workspace],
+      `insert into public.release_qa_metered_accounts
+        (workspace_id, stripe_customer_id, stripe_subscription_id, active, subscription_status)
+       values ($1, 'cus_meter', 'sub_meter', true, 'active')`, [workspace],
     );
     expect(await recordUsage(2)).toEqual([{ operation_id: initialVersion, credits: 2 }]);
     expect(await recordUsage(3)).toEqual([{ operation_id: initialVersion, credits: 2 }]);
@@ -87,9 +89,89 @@ test("Postgres migrations freeze accepted reviews and record matching Stripe eve
     await db.query(variant, [workspace, project, page, "hi-in"]);
     await expect(db.query(variant, [workspace, project, page, "gu"])).rejects.toThrow(/duplicate key/);
     await expect(db.query(variant, [owner, project, page, "gu"])).rejects.toThrow(/foreign key/);
+
+    const hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const otherHash = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+    const prepaidOperation = "6f1d1c0a-6c2e-4a3b-9d11-6c2e4a3b9d11";
+    const failedOperation = "7b2e8a10-1c44-4f2a-8a10-1c444f2a8a10";
+    const meterOperation = "8c3f9b21-2d55-4e3b-9b21-2d554e3b9b21";
+    const abortedOperation = "9d40ac32-3e66-4f4c-ac32-3e664f4cac32";
+    const input = JSON.stringify({ cases: [{ id: "cta" }] });
+    const reviewResult = JSON.stringify({ summary: "Clear.", cases: [] });
+    function json(value: unknown): any { return typeof value === "string" ? JSON.parse(value) : value; }
+    async function balance() {
+      const [row] = (await db.query<{ available: number; held: number }>(
+        "select available, held from public.release_qa_credit_balances where workspace_id = $1", [workspace])).rows;
+      return row;
+    }
+    async function state(sql: string, params: unknown[] = []) {
+      const [row] = (await db.query<{ state: unknown }>(sql, params)).rows;
+      return json(row.state);
+    }
+    async function begin(operation: string, cost = 1, inputHash = hash) {
+      return state(
+        "select public.release_qa_begin_ai_operation($1, $2, $3, 'grammar_review', $4, $5::jsonb, $6) as state",
+        [workspace, owner, operation, cost, input, inputHash],
+      );
+    }
+    await db.query("update public.release_qa_metered_accounts set active = false, subscription_status = 'canceled' where workspace_id = $1", [workspace]);
+    await expect(begin(prepaidOperation)).rejects.toThrow(/insufficient_credits/);
+    await db.query("update public.release_qa_metered_accounts set active = true, subscription_status = 'active' where workspace_id = $1", [workspace]);
+    expect(await state("select public.release_qa_grant_credits($1, 'cs_test_pack1', 'pi_pack1', 100) as state", [workspace])).toEqual({ granted: true });
+    expect(await state("select public.release_qa_grant_credits($1, 'cs_test_pack1', 'pi_pack1', 100) as state", [workspace])).toEqual({ granted: false });
+    expect(await balance()).toEqual({ available: 100, held: 0 });
+    expect(await begin(prepaidOperation)).toMatchObject({ claimed: true, status: "running", billing_path: "prepaid", credit_cost: 1 });
+    expect(await balance()).toEqual({ available: 99, held: 1 });
+    expect(await begin(prepaidOperation)).toMatchObject({ claimed: false, status: "running", credit_cost: 1 });
+    expect(await balance()).toEqual({ available: 99, held: 1 });
+    await expect(begin(prepaidOperation, 1, otherHash)).rejects.toThrow(/operation_conflict/);
+    expect(await balance()).toEqual({ available: 99, held: 1 });
+    expect(await state("select public.release_qa_commit_ai_operation($1, $2::jsonb) as state", [prepaidOperation, reviewResult]))
+      .toMatchObject({ status: "succeeded", credit_cost: 1, billing_path: "prepaid", billing_status: "settled" });
+    expect(await balance()).toEqual({ available: 99, held: 0 });
+    expect(await state("select public.release_qa_commit_ai_operation($1, $2::jsonb) as state", [prepaidOperation, reviewResult]))
+      .toMatchObject({ status: "succeeded", credit_cost: 1 });
+    expect(await begin(failedOperation)).toMatchObject({ claimed: true, billing_path: "prepaid" });
+    expect(await balance()).toEqual({ available: 98, held: 1 });
+    expect(await state("select public.release_qa_fail_ai_operation($1, 'model unavailable') as state", [failedOperation]))
+      .toMatchObject({ status: "failed", credit_cost: 0, billing_status: "not_billable" });
+    expect(await balance()).toEqual({ available: 99, held: 0 });
+    expect(await state("select public.release_qa_fail_ai_operation($1, 'model unavailable') as state", [failedOperation]))
+      .toMatchObject({ status: "failed", credit_cost: 0 });
+    await db.query("update public.release_qa_credit_balances set available = 0 where workspace_id = $1", [workspace]);
+    expect(await begin(meterOperation)).toMatchObject({ claimed: true, billing_path: "meter", billing_status: "reserved" });
+    expect(await balance()).toEqual({ available: 0, held: 0 });
+    expect(await state("select public.release_qa_commit_ai_operation($1, $2::jsonb) as state", [meterOperation, reviewResult]))
+      .toMatchObject({ status: "succeeded", billing_path: "meter", billing_status: "pending_delivery", credit_cost: 1 });
+    expect((await db.query<{ updated: boolean }>("select public.release_qa_set_ai_billing_status($1, 'settled') as updated", [meterOperation])).rows[0].updated).toBe(true);
+    expect((await db.query("select billing_status from public.release_qa_ai_operations where operation_id = $1", [meterOperation])).rows)
+      .toEqual([{ billing_status: "settled" }]);
+    await db.query("update public.release_qa_credit_balances set available = 4 where workspace_id = $1", [workspace]);
+    expect(await begin(abortedOperation)).toMatchObject({ billing_path: "prepaid", claimed: true });
+    expect(await balance()).toEqual({ available: 3, held: 1 });
+    await db.query("select public.release_qa_abort_ai_operation($1)", [abortedOperation]);
+    expect(await balance()).toEqual({ available: 4, held: 0 });
+    expect((await db.query("select operation_id from public.release_qa_ai_operations where operation_id = $1", [abortedOperation])).rows).toEqual([]);
+    expect(await state("select public.release_qa_grant_credits($1, 'cs_test_refundpack', 'pi_refundpack', 10) as state", [workspace]))
+      .toEqual({ granted: true });
+    expect(await balance()).toEqual({ available: 14, held: 0 });
+    expect(await state("select public.release_qa_refund_credits('pi_refundpack', 'pi_refundpack:10', 10) as state"))
+      .toMatchObject({ applied: true, shortfall: 0, clawed: 10 });
+    expect(await balance()).toEqual({ available: 4, held: 0 });
+    expect(await state("select public.release_qa_refund_credits('pi_refundpack', 'pi_refundpack:10', 10) as state"))
+      .toMatchObject({ applied: true, replay: true });
+    expect(await balance()).toEqual({ available: 4, held: 0 });
+    expect(await state("select public.release_qa_refund_credits('pi_unknown', 'pi_unknown:10', 10) as state"))
+      .toMatchObject({ applied: false });
+    await expect(db.query(
+      "select public.release_qa_begin_ai_operation($1, '4426dd66-ce61-419e-b495-fe69818662c2', $2, 'grammar_review', 1, $3::jsonb, $4)",
+      [workspace, abortedOperation, input, hash])).rejects.toThrow(/not_a_member/);
+
     await db.exec("set role authenticated");
     await expect(recordUsage(2)).rejects.toThrow(/permission denied/);
     await expect(db.query("select * from public.release_qa_projects")).rejects.toThrow(/permission denied/);
+    await expect(db.query("select * from public.release_qa_ai_operations")).rejects.toThrow(/permission denied/);
+    await expect(db.query("select * from public.release_qa_credit_balances")).rejects.toThrow(/permission denied/);
     await expect(db.query("select * from public.release_qa_reviews")).rejects.toThrow(/permission denied/);
     await expect(event("unauthorized", "paid")).rejects.toThrow(/permission denied/);
     await db.exec("set role anon");

@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release QA Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for QA analysts: dense, exact, calm
+   IDEA a browser devtools device pane crossed with an issue tracker and a code review diff
+   PICTURE the real Gujarati survey rendered at true viewport widths, with the clipped element ringed
+   COLOUR light slate canvas, white surfaces, indigo actions, text-backed red/green/amber/grey status
+   TYPE Instrument Sans for UI, JetBrains Mono for code, Noto Sans Gujarati for Gujarati copy
+   LAYOUT laptop: findings rail | preview + fixes + retest | inspector; phone: finding picker, preview, details */
+:root{color-scheme:light dark;
+--bg:light-dark(#e9edf3,#0e131b);--surface:light-dark(#ffffff,#161d28);--sunk:light-dark(#f3f5f9,#111721);
+--ink:light-dark(#121a2a,#e5e9f1);--muted:light-dark(#566176,#9aa4b6);--line:light-dark(#d6dce6,#283243);
+--indigo:light-dark(#4338ca,#8f97ff);--indigo-soft:light-dark(#eceafe,#23244a);--on-indigo:light-dark(#ffffff,#0e131b);
+--fail:light-dark(#a8200f,#ff9a8f);--fail-bg:light-dark(#fdebe8,#3a1814);
+--pass:light-dark(#05603a,#74e3ad);--pass-bg:light-dark(#e3f5ec,#0f2e20);
+--warn:light-dark(#8a4a00,#ffc66e);--warn-bg:light-dark(#fff2dc,#33240c);
+--na:light-dark(#4f5a6c,#b3bccb);--na-bg:light-dark(#eceff4,#222b38);
+--gu:"Noto Sans Gujarati","Noto Sans Tamil","Shruti","Nirmala UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:15px/1.5 "Instrument Sans",Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15;letter-spacing:-.01em}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+button:hover:not(:disabled){border-color:var(--indigo)}
+button:disabled{cursor:not-allowed;opacity:.5}
+button.pri{background:var(--indigo);border-color:var(--indigo);color:var(--on-indigo);font-weight:600}
+button.ghost{background:transparent;border-color:transparent;color:var(--indigo);font-weight:600}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:2px}
+code,pre,.mono{font-family:var(--mono);font-size:13px}
+code{overflow-wrap:anywhere}
+pre{margin:0;background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.gu{font-family:var(--gu)}
+.muted{color:var(--muted)}
+.sm{font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.b{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.b::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.b.fail{color:var(--fail);background:var(--fail-bg)}.b.pass{color:var(--pass);background:var(--pass-bg)}
+.b.warn{color:var(--warn);background:var(--warn-bg)}.b.na{color:var(--na);background:var(--na-bg)}
+.b.ind{color:var(--indigo);background:var(--indigo-soft)}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.banner{margin:12px 16px 0;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn);display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.banner button{min-height:34px;padding:4px 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="live" class="sr" aria-live="polite" role="status"></div>
+<div id="banner"></div>
+
+<style>
+.lnav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px max(5vw,16px);background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.lnav nav{display:flex;gap:4px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+.logo{width:30px;height:30px;border-radius:8px;background:var(--indigo);display:grid;place-items:center;color:var(--on-indigo);font-size:13px;font-weight:700}
+.band{padding:clamp(32px,5vw,72px) max(5vw,16px)}
+.band>.in{max-width:1240px;margin:0 auto}
+.hero{background:var(--surface);border-bottom:1px solid var(--line)}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(34px,4.6vw,54px);line-height:1.04;letter-spacing:-.03em;text-wrap:balance;margin:0 0 16px}
+.hero .lede{font-size:18px;color:var(--muted);max-width:52ch;margin:0 0 24px}
+.proof{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;font-size:14px;color:var(--muted)}
+.proof b{display:block;font-size:22px;color:var(--ink)}
+.band h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.band .sub{color:var(--muted);font-size:17px;max-width:60ch;margin:0 0 24px}
+.how{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;counter-reset:s}
+.how div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.how b{display:block;margin-bottom:6px;font-size:16px}
+.how p{margin:0;color:var(--muted);font-size:14px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.ticks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ticks li{padding-left:28px;position:relative}
+.ticks li::before{content:"✓";position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;background:var(--pass-bg);color:var(--pass);font-size:12px;display:grid;place-items:center;font-weight:700}
+.ticks.no li::before{content:"✕";background:var(--na-bg);color:var(--na)}
+.priceband{background:var(--indigo);color:var(--on-indigo)}
+.priceband .sub{color:color-mix(in srgb,var(--on-indigo) 80%,transparent)}
+.price{background:var(--surface);color:var(--ink);border-radius:16px;padding:24px;display:grid;gap:12px}
+.price .amt{font-size:52px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.lfoot{padding:24px max(5vw,16px);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:980px){.how{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+@media(max-width:860px){.hero .in,.split{grid-template-columns:1fr}}
+</style>
+<section id="landing" hidden>
+  <header class="lnav">
+    <div class="brand"><span class="logo" aria-hidden="true">QA</span>Release QA</div>
+    <nav aria-label="Page sections"><button class="ghost" data-act="scrollTo" data-arg="l-how">How it works</button><button class="ghost" data-act="scrollTo" data-arg="l-handoff">Handoff</button><button class="ghost" data-act="scrollTo" data-arg="l-price">Pricing</button></nav>
+    <div class="row"><button data-act="go" data-arg="signin">Sign in</button><button class="pri" data-act="startUpload">Upload your HTML</button></div>
+  </header>
+  <div class="band hero"><div class="in">
+    <div>
+      <h1>Ship translated screens that people can actually read.</h1>
+      <p class="lede">Release QA measures clipped labels and sideways scrolling in every language you ship, at real phone and desktop widths. Then it hands your developers a tested fix.</p>
+      <div class="row"><button class="pri" data-act="startUpload">Upload your HTML</button><button data-act="startSample">Try the Gujarati sample</button><button data-act="startTamil">Try the Tamil sample</button></div><p class="sm muted" style="margin:10px 0 0">Gujarati and Tamil screens can be checked now. More regional languages are coming.</p>
+      <div class="proof"><span><b>2</b>languages now: Gujarati, Tamil</span><span><b>4</b>device widths per check</span><span><b>Real</b>DOM measurement</span><span><b>1 file</b>handoff with patch + evidence</span></div>
+    </div>
+    <div class="hero-pic card" style="padding:14px;display:grid;gap:10px">
+      <div class="row" style="justify-content:space-between"><b>Gujarati asset survey at 360px</b><span class="row"><span class="b fail">Before: clipped</span><span class="b pass">After: wrapped</span></span></div>
+      <div id="heroFrames" class="frames hero"></div>
+      <div class="muted sm">Live render of the bundled sample fixture. The submit label <span class="gu">“સર્વેની વિગતો સમીક્ષા માટે મોકલો”</span> is cut off before the fix and fully readable after it.</div>
+    </div>
+  </div></div>
+  <div class="band" id="l-how"><div class="in">
+    <h2>One review, five steps</h2>
+    <p class="sub">Built for QA analysts and delivery leads who hand off multilingual work to product teams.</p>
+    <div class="how">
+      <div><b>Review</b><p>Choose screen states, locale, widths and rules. Each width is measured in a frame with scripts turned off.</p></div>
+      <div><b>Compare fixes</b><p>See each candidate fix next to the original at the same width, with its trade-offs.</p></div>
+      <div><b>Apply to a copy</b><p>The original stays untouched. Every fix becomes a new revision that you can undo.</p></div>
+      <div><b>Retest</b><p>Run the same rules at the same widths again. Unavailable checks are never counted as passes.</p></div>
+      <div><b>Export</b><p>Download Markdown instructions, corrected HTML, or a full handoff with evidence.</p></div>
+    </div>
+  </div></div>
+  <div class="band" id="l-handoff" style="background:var(--surface);border-block:1px solid var(--line)"><div class="in split">
+    <div>
+      <h2>A handoff developers can act on</h2>
+      <p class="sub">Each finding comes with the measured and allowed sizes, the selector, the cause, steps to reproduce and exact retest instructions.</p>
+      <ul class="ticks"><li>Before-and-after measurements for every rule at every width</li><li>A CSS patch scoped to the affected selector and widths</li><li>Wording stays exactly as approved; any copy change needs a person to sign it off</li><li>Corrected exports unlock only after a passing retest</li></ul>
+    </div>
+    <pre aria-label="Example ticket">[Release QA] Blocker: Gujarati submit label is cut off
+Locale: gu | Widths: 360, 390, 768, 1280px
+Selector: button.survey-cta
+Measured: 360px → 234px content in 150px
+Cause: width:150px + nowrap + overflow:hidden
+
+Suggested fix (Wrap label):
+.survey-cta { width:auto; max-width:100%;
+  white-space:normal; overflow:visible; }
+
+Retest: Clipped text + Page overflow at all
+4 widths. Pass when scrollWidth ≤ clientWidth.</pre>
+  </div></div>
+  <div class="band priceband" id="l-price"><div class="in split">
+    <div>
+      <h2>Pay per accepted review</h2>
+      <p class="sub">You're billed only when a completed review is accepted against a frozen scope and revision. Scans, fixes and retests before that cost nothing.</p>
+      <ul class="ticks no" style="color:var(--on-indigo)"><li>No arbitrary HTML repair</li><li>No autonomous translation</li><li>No claim of blanket accessibility compliance</li></ul>
+    </div>
+    <div class="price">
+      <span class="muted sm">Per accepted review</span>
+      <span class="amt">USD 3</span>
+      <span class="sm muted">Example price used in the Stripe test-mode demo.</span>
+      <ul class="ticks"><li>Every width and rule in the scope</li><li>Unlimited fix revisions and retests</li><li>All three export formats</li></ul>
+      <button class="pri" data-act="startSample">Start with the sample</button>
+    </div>
+  </div></div>
+  <footer class="lfoot"><span>Release QA · prototype</span><span>Staging URLs, local capture and ZIP import are planned. They aren't available yet.</span></footer>
+</section>
+
+<style>
+.auth{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:100vh;background:var(--surface)}
+.auth-l{display:flex;flex-direction:column;padding:20px max(4vw,16px)}
+.auth-form{width:min(420px,100%);margin:auto;display:grid;gap:14px;padding:28px 0}
+.auth-form h1{font-size:clamp(28px,3vw,36px);letter-spacing:-.02em}
+.auth-form p{margin:0;color:var(--muted)}
+.auth-form form{display:grid;gap:14px}
+.field{display:grid;gap:6px}
+.field label{font-weight:600;font-size:14px}
+.field input,.field select{min-height:46px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);width:100%}
+.field input[aria-invalid=true]{border-color:var(--fail);box-shadow:0 0 0 1px var(--fail)}
+.ferr{color:var(--fail);font-size:13px;font-weight:600}
+.pw{position:relative}
+.pw input{padding-right:72px}
+.pw button{position:absolute;right:3px;top:3px;min-height:40px;border:0;background:transparent;color:var(--indigo);font-weight:600}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.meter{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;transition:width .2s}
+.wide{width:100%}
+.demo-note{font-size:13px;color:var(--muted);background:var(--sunk);border-radius:10px;padding:10px 12px}
+.formerr{background:var(--fail-bg);color:var(--fail);border-radius:10px;padding:10px 12px;font-weight:600;font-size:14px}
+.formok{background:var(--pass-bg);color:var(--pass);border-radius:10px;padding:10px 12px;font-size:14px}
+.auth-r{background:var(--indigo);color:var(--on-indigo);padding:clamp(24px,4vw,56px);display:grid;align-content:center;gap:18px}
+.auth-r h2{font-size:clamp(26px,2.6vw,36px);line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+.auth-r .frames{background-color:color-mix(in srgb,var(--on-indigo) 12%,transparent);border-color:transparent;max-height:380px;min-height:260px}
+.auth-r .dev figcaption,.auth-r .dev figcaption b{color:var(--on-indigo)}
+.auth-r ul{margin:0;padding-left:20px;display:grid;gap:6px}
+@media(max-width:900px){.auth{grid-template-columns:1fr}.auth-r{display:none}}
+</style>
+<section id="auth" class="auth" hidden>
+  <div class="auth-l">
+    <div class="row" style="justify-content:space-between"><button class="ghost brand" data-act="go" data-arg="welcome" style="padding:4px 0"><span class="logo" aria-hidden="true">QA</span>Release QA</button><span class="sm muted" id="authAlt"></span></div>
+    <div class="auth-form" id="authForm"></div>
+    <p class="sm muted" style="margin:0">Demo only. Accounts are stored in this browser. Don't use a real password.</p>
+  </div>
+  <div class="auth-r">
+    <h2>Every width. Every language. One verified handoff.</h2>
+    <div id="authFrames" class="frames"></div>
+    <ul><li>Real DOM measurement at 360, 390, 768 and 1280px</li><li>Fixes applied to copies, retested before export</li><li>Invoiced only when a review is accepted</li></ul>
+  </div>
+</section>
+
+<style>
+.inv-wrap{overflow:auto;padding:24px 16px}
+.inv{max-width:680px;margin:0 auto;display:grid;gap:14px}
+.inv-doc{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;display:grid;gap:14px}
+.inv-doc table td:last-child,.inv-doc table th:last-child{text-align:right}
+.inv-total{display:flex;justify-content:space-between;font-size:20px;font-weight:700;border-top:2px solid var(--ink);padding-top:10px}
+.outcomes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.outcomes button{text-align:start;display:grid;gap:2px;padding:12px}
+.outcomes button span{font-size:13px;color:var(--muted);font-weight:400}
+.wait{display:flex;gap:10px;align-items:center}
+.wait::before{content:"";width:16px;height:16px;border-radius:50%;border:3px solid var(--indigo-soft);border-top-color:var(--indigo);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+<div class="present" id="invoiceView" role="dialog" aria-modal="true" aria-labelledby="invH" hidden>
+  <header><h2 id="invH" style="font-size:18px">Test invoice</h2><div class="row"><span class="b warn">Simulated test mode · not a Stripe page</span><button data-act="closeInvoice" data-k="closeInvoice">Close</button></div></header>
+  <div class="inv-wrap"><div class="inv" id="invBody"></div></div>
+  <footer><span class="sm muted">Payment status comes only from a verified webhook on the server. Returning from this page never marks an order paid.</span></footer>
+</div>
+
+<style>
+.shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow:auto;background:var(--surface);border-right:1px solid var(--line);padding:14px 12px;display:flex;flex-direction:column;gap:14px}
+.org{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.org b{display:block;font-size:14px}
+.nav{display:grid;gap:2px}
+.nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:start;font-weight:600;color:var(--muted);min-height:40px}
+.nav button:hover{background:var(--sunk)}
+.nav button[aria-current=page]{background:var(--indigo-soft);color:var(--indigo)}
+.nav .sub{padding-left:22px;font-weight:500;font-size:14px}
+.nav .cnt{font-size:12px;background:var(--sunk);border-radius:999px;padding:1px 8px;color:var(--muted)}
+.side .foot{margin-top:auto;font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.main{container:main/inline-size;min-width:0}
+.mtop{display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.scrim{position:fixed;inset:0;background:#0b122080;z-index:39}
+@media(max-width:1023px){.shell{grid-template-columns:minmax(0,1fr)}.side{position:fixed;inset:0 auto 0 0;width:min(280px,86vw);z-index:40;transform:translateX(-105%);transition:transform .2s;box-shadow:0 0 40px #0005}.side.open{transform:none}.mtop{display:flex}}
+.page{padding:22px clamp(14px,3vw,32px) 48px;max-width:1280px}
+.ph{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px}
+.ph h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.02em}
+.ph p{margin:4px 0 0;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin:0 0 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{display:grid;gap:2px}
+.kpi b{font-size:34px;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:14px}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+@container main (max-width:860px){.cols,.cols3{grid-template-columns:1fr!important}}
+.card h2{font-size:16px;margin-bottom:10px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:64px minmax(0,1fr) 72px;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:14px;border-radius:4px;background:var(--fail);min-width:2px}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alist{list-style:none;margin:0;padding:0;display:grid}
+.alist li{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.alist li:first-child{border-top:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:2px;font-size:13px}
+.chip b{font-size:15px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+.search{min-height:42px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:16px;width:min(320px,100%)}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--sunk)}
+tr.sel td{background:var(--indigo-soft)}
+.wiz{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start}
+.wsteps{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.wsteps li{padding:10px 12px;border-radius:10px;font-weight:600;color:var(--muted);display:flex;gap:8px;align-items:center}
+.wsteps li.now{background:var(--indigo-soft);color:var(--indigo)}
+.wsteps li.done{color:var(--pass)}
+.src{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.toggle{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.toggle:first-of-type{border-top:0}
+@container main (max-width:760px){.wiz{grid-template-columns:1fr}.wsteps{grid-auto-flow:column;overflow-x:auto}.wsteps li{flex:none}}
+@container main (max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:13px}}
+.help{position:relative;display:inline-flex}
+.helpbtn{width:24px;height:24px;min-height:24px;padding:0;border-radius:50%;font-size:13px;font-weight:700;color:var(--indigo);border-color:var(--indigo);background:var(--indigo-soft);line-height:1}
+.tip{display:none;position:absolute;left:50%;top:32px;transform:translateX(-50%);width:min(320px,80vw);background:var(--ink);color:var(--bg);font-size:13px;line-height:1.45;padding:10px 12px;border-radius:10px;z-index:30;box-shadow:0 8px 24px #0004}
+.help:hover .tip,.help:focus-within .tip{display:block}
+@media(max-width:600px){.tip{left:auto;right:-8px;transform:none}}
+.drop{display:grid;justify-items:center;gap:6px;text-align:center;border:2px dashed var(--line);border-radius:14px;padding:36px 16px;cursor:pointer;background:var(--sunk)}
+.drop:hover,.drop.over,#upFile:focus-visible+*{border-color:var(--indigo);background:var(--indigo-soft)}
+.drop-ico{width:48px;height:48px;border-radius:12px;background:var(--indigo);color:var(--on-indigo);display:grid;place-items:center;font-size:24px;font-weight:700}
+.btnlike{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500}
+.btnlike:hover{border-color:var(--indigo)}
+</style>
+<div id="app" class="shell" hidden>
+  <aside class="side" id="side" aria-label="Main navigation">
+    <div class="brand"><span class="logo" aria-hidden="true">QA</span>Release QA</div>
+    <div class="org" id="orgCard"></div>
+    <button class="pri" data-act="go" data-arg="new-review">+ Upload HTML</button>
+    <nav class="nav" id="nav"></nav>
+    <div class="foot" id="acct"></div>
+  </aside>
+  <div class="main">
+    <div class="mtop"><button data-act="menu" aria-label="Open navigation" aria-expanded="false" id="menuBtn">☰ Menu</button><span class="brand"><span class="logo" aria-hidden="true">QA</span>Release QA</span><button class="pri" data-act="go" data-arg="new-review" aria-label="Upload HTML">+ Upload</button></div>
+    <section id="pg-overview" class="page" hidden></section>
+    <section id="pg-reviews" class="page" hidden></section>
+    <section id="pg-new" class="page" hidden></section>
+    <section id="pg-handoffs" class="page" hidden></section>
+    <section id="pg-billing" class="page" hidden></section>
+    <section id="pg-org" class="page" hidden></section>
+
+<style>
+.top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.top .meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.top h1{font-size:17px}
+.steps{display:flex;gap:4px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
+.step{flex:none;display:flex;gap:8px;align-items:center;padding:6px 12px;border-radius:999px;font-size:14px;font-weight:600;color:var(--muted)}
+.step.done{color:var(--pass)}.step.now{color:var(--indigo);background:var(--indigo-soft)}
+.step em{font-style:normal;font-weight:500;font-size:12px}
+.ws{display:grid;grid-template-columns:270px minmax(0,1fr) 370px;gap:16px;padding:16px;align-items:start}
+.rail,.insp{display:grid;gap:12px}
+.rail h2,.insp h2,.stage h2{font-size:15px}
+.flist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.fbtn{width:100%;text-align:start;display:grid;gap:4px;padding:10px 12px;border-radius:10px;background:var(--surface)}
+.fbtn[aria-current=true]{border-color:var(--indigo);box-shadow:inset 3px 0 0 var(--indigo)}
+.fbtn .t{font-weight:600}
+.hist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:13px}
+.hist li{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}
+.picker{display:none}
+.picker select{width:100%;min-height:44px;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+@container main (max-width:1150px){.ws{grid-template-columns:minmax(0,1fr) 340px}.rail{grid-column:1/-1;order:3;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.rail .findings-card{display:none}.picker{display:block}}
+@container main (max-width:820px){.ws{grid-template-columns:minmax(0,1fr);padding:12px}.top{padding:10px 12px}}
+</style>
+<section id="ws" hidden>
+  <header class="top">
+    <div class="meta">
+      <button class="ghost" data-act="home">← All reviews</button>
+      <h1 id="wsTitle"></h1>
+      <span id="scopeChip" class="b ind"></span>
+      <span id="saveChip" class="sm muted"></span>
+    </div>
+    <div class="row">
+      <button data-act="openScope" data-k="openScope">Edit scope</button>
+      <button data-act="present" data-k="present">Present</button>
+      <button data-act="openExport" data-k="openExport">Export</button>
+      <button class="pri" data-act="openAccept" data-k="openAccept">Accept &amp; release</button>
+    </div>
+  </header>
+  <nav class="steps" id="steps" aria-label="Review progress"></nav>
+  <div class="ws">
+    <aside class="rail" id="rail"></aside>
+    <div class="stage" style="display:grid;gap:12px">
+      <div class="picker" id="picker"></div>
+      <div id="runState"></div>
+
+<style>
+.pv-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:2px;background:var(--sunk);flex-wrap:wrap}
+.seg button{border:0;background:transparent;min-height:36px;padding:4px 12px;border-radius:7px;font-size:14px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px #0002}
+.seg button .b{margin-left:4px;padding:0 6px;font-size:12px}
+.frames{display:flex;gap:16px;justify-content:center;align-items:flex-start;overflow:auto;background:var(--sunk);background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:14px 14px;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:300px;max-height:640px}
+.frames.hero{max-height:380px;min-height:260px}
+.dev{margin:0;display:grid;gap:6px;flex:none}
+.dev figcaption{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.dev figcaption b{color:var(--ink)}
+.vp{position:relative;overflow:hidden;border-radius:6px;box-shadow:0 0 0 1px var(--line),0 6px 20px #0f1b3320;background:#fff}
+.sc{position:absolute;left:0;top:0;transform-origin:0 0}
+.sc iframe{display:block;border:0;background:#fff}
+.ring{position:absolute;border:3px solid #e0360f;border-radius:10px;box-shadow:0 0 0 4000px #0f1b3314;pointer-events:none}
+.pv-note{margin-top:8px;font-size:13px;color:var(--muted)}
+</style>
+      <section class="card" aria-labelledby="pvTitle">
+        <div class="pv-bar">
+          <h2 id="pvTitle">Preview</h2>
+          <div class="seg" role="group" aria-label="Viewport width" id="vpSeg"></div>
+          <div class="seg" role="group" aria-label="Preview mode" id="modeSeg"></div>
+        </div>
+        <div id="frames" class="frames"></div>
+        <p class="pv-note" id="pvNote"></p>
+      </section>
+
+<style>
+.fixes{display:grid;gap:10px;margin-top:10px}
+.fix{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer}
+.fix:has(input:checked){border-color:var(--indigo);background:var(--indigo-soft)}
+.fix input{width:20px;height:20px;margin-top:2px;accent-color:var(--indigo)}
+.fix .t{font-weight:600;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fix dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;margin:6px 0 0;font-size:13px}
+.fix dt{color:var(--muted)}.fix dd{margin:0}
+.conflict{border:1px solid var(--warn);background:var(--warn-bg);color:var(--ink);border-radius:10px;padding:12px;display:grid;gap:8px}
+.conflict label{display:flex;gap:8px;align-items:center}
+</style>
+      <section class="card" id="fixCard" aria-labelledby="fixTitle"></section>
+
+<style>
+.tbl{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tally{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;margin-top:6px}
+.tally b{font-size:28px;letter-spacing:-.02em}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+      <section class="card" id="retestCard" aria-labelledby="rtTitle"></section>
+    </div>
+
+<style>
+.answer{font-size:18px;font-weight:600;line-height:1.35;margin:8px 0 10px}
+.insp h3{font-size:13px;color:var(--muted);font-weight:600;margin:14px 0 6px}
+.insp ol{margin:0;padding-left:20px;display:grid;gap:4px}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:14px}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+.empty{text-align:center;padding:26px 12px;display:grid;gap:8px;justify-items:center}
+.empty .big{font-size:20px;font-weight:600}
+.radios{display:grid;gap:6px}
+.radios label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.radios input{accent-color:var(--indigo);width:18px;height:18px}
+</style>
+    <aside class="insp" id="insp" aria-label="Inspector"></aside>
+  </div>
+</section>
+  </div>
+</div>
+
+<style>
+dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--surface);color:var(--ink);width:min(640px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:#0b1220a0}
+.dlg{display:grid;gap:14px;padding:20px}
+.dlg header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.dlg h2{font-size:20px}
+.dlg fieldset{border:1px solid var(--line);border-radius:10px;padding:12px;margin:0;display:grid;gap:8px}
+.dlg legend{font-weight:600;padding:0 6px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer}
+.pill:has(input:checked){border-color:var(--indigo);background:var(--indigo-soft)}
+.pill input{accent-color:var(--indigo);width:18px;height:18px}
+.opt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer}
+.opt:has(input:checked){border-color:var(--indigo);background:var(--indigo-soft)}
+.opt.off{opacity:.6}
+.opt input{width:18px;height:18px;accent-color:var(--indigo);margin-top:3px}
+.err{color:var(--fail);font-weight:600}
+.dlg footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.order{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.order span{font-size:13px}
+</style>
+<dialog id="scopeDlg" aria-labelledby="scopeH"><div class="dlg" id="scopeBody"></div></dialog>
+<dialog id="exportDlg" aria-labelledby="exportH"><div class="dlg" id="exportBody"></div></dialog>
+<dialog id="acceptDlg" aria-labelledby="acceptH"><div class="dlg" id="acceptBody"></div></dialog>
+<dialog id="conflictDlg" aria-labelledby="conflictH"><div class="dlg" id="conflictBody"></div></dialog>
+
+<style>
+.present{position:fixed;inset:0;background:var(--bg);z-index:50;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.present header,.present footer{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.present footer{border-top:1px solid var(--line);border-bottom:0}
+.present .frames{border-radius:0;border:0;max-height:none;height:100%}
+</style>
+<div class="present" id="present" role="dialog" aria-modal="true" aria-labelledby="presentH" hidden>
+  <header><h2 id="presentH" style="font-size:18px">Before and after</h2><div class="row"><div class="seg" role="group" aria-label="Present width" id="presentSeg"></div><button data-act="closePresent" data-k="closePresent">Close</button></div></header>
+  <div id="presentFrames" class="frames"></div>
+  <footer id="presentFoot"></footer>
+</div>
+
+<script>
+{
+/* ============ FIXTURE ADAPTER (sample data; same contract as a future customer review) ============ */
+const ORIGINAL = "\u003c!doctype html>\n\u003chtml lang=\"gu\">\u003chead>\u003cmeta charset=\"utf-8\">\u003cmeta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n\u003ctitle>Asset survey | Gujarati QA fixture\u003c/title>\n\u003cstyle>\n*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#17253a;font:16px system-ui,sans-serif}\nheader{background:#15283e;color:white;padding:18px max(18px,calc((100vw - 650px)/2));font-weight:700}\nmain{max-width:686px;margin:auto;padding:24px 18px}section{background:white;border:1px solid #dce4ee;border-radius:12px;padding:18px}\nh1{font-size:1.45rem;margin:4px 0 8px}h2{font-size:1.125rem;margin:0 0 14px}p{margin:0 0 18px;color:#43546b}\ndl{margin:0}dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #e5eaf0}dd{margin:0;font-weight:650}\n.actions{margin-top:18px;display:flex;justify-content:flex-end}\n.survey-cta{font:inherit;font-weight:650;border:0;border-radius:8px;background:#2156ad;color:white;padding:10px 14px;width:150px;text-align:start;white-space:nowrap;overflow:hidden}\n@media(min-width:600px){.survey-cta{width:auto}}\n\u003c/style>\u003c/head>\n\u003cbody>\u003cheader>એસેટ સર્વે\u003c/header>\u003cmain>\n\u003cp>એસેટ્સ / સર્વેની વિગતો\u003c/p>\u003ch1>રસ્તાનો સર્વે\u003c/h1>\u003cp>નમૂના એસેટ · RD-017\u003c/p>\n\u003csection aria-labelledby=\"review-title\">\u003ch2 id=\"review-title\">સર્વેની સમીક્ષા\u003c/h2>\n\u003cdl>\u003cdiv>\u003cdt>સર્વે વર્ષ\u003c/dt>\u003cdd>2026\u003c/dd>\u003c/div>\u003cdiv>\u003cdt>સ્થિતિ\u003c/dt>\u003cdd>સમીક્ષા બાકી\u003c/dd>\u003c/div>\u003c/dl>\n\u003cdiv class=\"actions\">\u003cbutton type=\"button\" class=\"survey-cta\">સર્વેની વિગતો સમીક્ષા માટે મોકલો\u003c/button>\u003c/div>\n\u003c/section>\u003c/main>\u003c/body>\u003c/html>";
+const WRAP_CSS = '.survey-cta { width:auto; max-width:100%; min-height:44px; white-space:normal; overflow-wrap:anywhere; overflow:visible; }';
+const WIDE_CSS = '@media (max-width:599px) { .survey-cta { width:100%; min-height:44px; white-space:normal; overflow-wrap:anywhere; overflow:visible; } }';
+const SURVEY_FIXES = [
+  {id:'fx-wrap', title:'Wrap label', recommended:true, css:WRAP_CSS,
+   writes:[['.survey-cta','width'],['.survey-cta','white-space'],['.survey-cta','overflow']],
+   effect:'The button keeps its place on the right. At 360px the label wraps onto two lines, so the whole label is visible.',
+   tradeoff:'The button gets taller on small phones. The wording stays exactly the same.', widths:'All widths'},
+  {id:'fx-wide', title:'Full-width mobile CTA', recommended:false, css:WIDE_CSS,
+   writes:[['.survey-cta','width'],['.survey-cta','white-space'],['.survey-cta','overflow']],
+   effect:'Below 600px the button spans the card, giving the label room to fit or wrap.',
+   tradeoff:'This makes the action much more prominent on phones. Use it only if design agrees, and only at mobile widths (≤599px).', widths:'Mobile only, ≤599px'}
+];
+/* Locales offered for checking. Backend data will add more; the contract stays the same. */
+const LOCALES = {
+  gu:{code:'gu',name:'Gujarati',label:'ગુજરાતી (Gujarati)',cta:'સર્વેની વિગતો સમીક્ષા માટે મોકલો'},
+  ta:{code:'ta',name:'Tamil',label:'தமிழ் (Tamil)',cta:'கணக்கெடுப்பு விவரங்களை மதிப்பாய்வுக்கு அனுப்பு'}
+};
+/* Synthetic Tamil variant: same markup and CSS as the reference fixture, only the copy is replaced.
+   Wording is a drafted translation and is routed to human review like any copy. */
+const TA_COPY = [
+  ['lang="gu"','lang="ta"'],['Gujarati QA fixture','Tamil QA fixture'],
+  ['સર્વેની વિગતો સમીક્ષા માટે મોકલો',LOCALES.ta.cta],
+  ['એસેટ્સ / સર્વેની વિગતો','சொத்துகள் / கணக்கெடுப்பு விவரங்கள்'],
+  ['નમૂના એસેટ · RD-017','மாதிரி சொத்து · RD-017'],
+  ['રસ્તાનો સર્વે','சாலை கணக்கெடுப்பு'],
+  ['સર્વેની સમીક્ષા','கணக்கெடுப்பு மதிப்பாய்வு'],
+  ['સર્વે વર્ષ','கணக்கெடுப்பு ஆண்டு'],
+  ['સમીક્ષા બાકી','மதிப்பாய்வு நிலுவையில்'],
+  ['સ્થિતિ','நிலை'],
+  ['એસેટ સર્વે','சொத்து கணக்கெடுப்பு']
+];
+const TAMIL = TA_COPY.reduce((h,[a,b])=>h.split(a).join(b), ORIGINAL);
+const recipesFor = L => ({
+  'clip-text|button.survey-cta': {severity:'Blocker', title:L.name+' submit label is cut off',
+    answer:'On phones the submit button hides most of its '+L.name+' label, so a field worker can’t read what the button does.',
+    cause:'Below 600px, .survey-cta has a fixed width of 150px along with white-space:nowrap and overflow:hidden. The full label can’t fit and isn’t allowed to wrap.',
+    fixIds:['fx-wrap','fx-wide']},
+  'page-overflow|div.ref': {severity:'Major', title:'Asset reference forces sideways scrolling',
+    answer:'On phones the asset reference block is wider than the screen, so the whole page scrolls sideways.',
+    cause:'.ref has a fixed width of 430px, which is wider than a 360px or 390px viewport after padding.',
+    fixIds:[], manual:'There’s no automated fix for this one. Replace width:430px with max-width:100% and add overflow-wrap:anywhere. If the reference code has to stay on one line, check with design first.'}
+});
+const manualFor = L => [{id:'mr-grammar', title:L.name+' grammar and tone',
+  detail:'Check that the CTA wording reads naturally to field workers. Layout rules can’t judge wording, so a fluent '+L.name+' reviewer has to approve it.'+(L.code==='ta'?' This Tamil copy is a drafted translation for the sample, so it needs review before anyone relies on it.':''),
+  quote:L.cta}];
+const baseFor = code => ({workflow:{id:'wf-asset-survey',name:'Submit asset survey'},family:'asset-survey',
+  states:[{id:'st-survey-review',name:'Survey review'}], locale:LOCALES[code],
+  recipes:recipesFor(LOCALES[code]), fixes:SURVEY_FIXES, manual:manualFor(LOCALES[code])});
+const FIXTURES = {
+  survey:{...baseFor('gu'), key:'survey', name:'Gujarati Asset Survey', revision:'fixture-r1', html:ORIGINAL},
+  survey_ta:{...baseFor('ta'), key:'survey_ta', name:'Tamil Asset Survey', revision:'fixture-r1-ta', html:TAMIL},
+  clean:{...baseFor('gu'), key:'clean', name:'Gujarati Asset Survey (patched build)', revision:'fixture-r1.1',
+    html:ORIGINAL.replace('</head>','<style>'+WRAP_CSS+'</style></head>')},
+  nofix:{...baseFor('gu'), key:'nofix', name:'Gujarati Asset Survey (with reference block)', revision:'fixture-r1-ref',
+    html:ORIGINAL.replace('</section></main>','</section><section style="margin-top:16px"><h2>એસેટ સંદર્ભ</h2><div class="ref" style="width:430px;font-family:monospace;padding:8px;background:#eef2f7">RD-017/GJ/VAD/2026/ROAD-SEG-04</div></section></main>')}
+};
+const VARIANT = {gu:'survey', ta:'survey_ta'};
+
+/* ============ RULES MODULE (measurement only; no fixture knowledge) ============ */
+const RULE_VERSION = 'rules-1.1.0';
+const WIDTHS = [360,390,768,1280];
+const selOf = el => el.id ? '#'+CSS.escape(el.id) : el.tagName.toLowerCase() + [...el.classList].map(c=>'.'+CSS.escape(c)).join('');
+const rectOf = el => {const r=el.getBoundingClientRect();return {x:Math.round(r.left),y:Math.round(r.top),w:Math.round(r.width),h:Math.round(r.height)};};
+const RULES = [
+  {id:'clip-text', name:'Clipped text', available:true, severity:'Blocker',
+   desc:'Text that is wider than its box while overflow is hidden',
+   passWhen:'scrollWidth ≤ clientWidth + 1px for every text element with hidden overflow',
+   genericTitle:'Text is clipped inside its box',
+   measure(doc){const out=[];for(const el of doc.body.querySelectorAll('*')){const cs=doc.defaultView.getComputedStyle(el);if(!['hidden','clip'].includes(cs.overflowX))continue;if(![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))continue;if(el.scrollWidth>el.clientWidth+1)out.push({selector:selOf(el),measured:el.scrollWidth,allowed:el.clientWidth,rect:rectOf(el)});}return out;}},
+  {id:'page-overflow', name:'Page-level horizontal overflow', available:true, severity:'Major',
+   desc:'The page is wider than the viewport, so it scrolls sideways',
+   passWhen:'document scrollWidth ≤ viewport width + 1px',
+   genericTitle:'Page scrolls sideways',
+   measure(doc){const de=doc.documentElement,cw=de.clientWidth;if(de.scrollWidth<=cw+1)return [];const out=[];for(const el of doc.body.querySelectorAll('*')){const r=el.getBoundingClientRect();const p=el.parentElement.getBoundingClientRect();if(r.right>cw+1&&p.right<=cw+1)out.push({selector:selOf(el),measured:de.scrollWidth,allowed:cw,rect:rectOf(el)});}
+     return out.length?out:[{selector:'html',measured:de.scrollWidth,allowed:cw,rect:null}];}},
+  {id:'contrast', name:'Text contrast', available:false, severity:'Major',
+   desc:'Needs pixel sampling in the isolated worker, so it can’t run in this browser demo',
+   reason:'Unavailable here. Contrast needs pixel sampling, which arrives with the isolated worker.'}
+];
+const rule = id => RULES.find(r=>r.id===id);
+
+/* ============ PATCH GENERATOR ============ */
+const fixById = id => fx().fixes.find(f=>f.id===id);
+const patchCss = ids => ids.map(id=>{const f=fixById(id);return '/* '+f.id+' · '+f.title+' */\n'+f.css;}).join('\n');
+const htmlFor = ids => ids.length ? fx().html.replace('</head>','<style data-release-qa-patch>\n'+patchCss(ids)+'\n</style></head>') : fx().html;
+const conflicts = ids => {const seen={},out=[];for(const id of ids)for(const [s,p] of fixById(id).writes){const k=s+'{'+p+'}';if(seen[k]&&seen[k]!==id&&!out.some(c=>c.key===k))out.push({key:k,a:seen[k],b:id});seen[k]=seen[k]||id;}return out;};
+
+/* ============ MEASUREMENT ENGINE (script-disabled same-origin iframe) ============ */
+const UI = {busy:false,progress:'',error:null,failNext:false,candidate:[],view:'original',width:null,selected:null,pWidth:null,exportFmt:'md',conflict:null};
+async function measure(html, scope, onStep){
+  if(UI.failNext){UI.failNext=false;await new Promise(r=>setTimeout(r,500));throw new Error('The sample frame didn’t finish loading (simulated failure).');}
+  const frame=document.createElement('iframe');
+  frame.setAttribute('sandbox','allow-same-origin');frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
+  frame.style.cssText='position:fixed;left:-300vw;top:0;height:800px;border:0;visibility:hidden';
+  const results={};let text=null;
+  try{
+    for(const [i,w] of scope.widths.entries()){
+      onStep&&onStep(i,w);
+      frame.width=w;frame.style.width=w+'px';
+      await new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('Timed out loading the '+w+'px viewport.')),6000);frame.onload=()=>{clearTimeout(t);res();};frame.srcdoc=html;if(!frame.isConnected)document.body.append(frame);});
+      const doc=frame.contentDocument;
+      if(!doc)throw new Error('The measurement frame couldn’t be read.');
+      await Promise.race([doc.fonts?doc.fonts.ready:Promise.resolve(),new Promise(r=>setTimeout(r,3000))]);
+      text=doc.body.textContent.replace(/\s+/g,' ').trim();
+      results[w]={};
+      for(const id of scope.rules){const r=rule(id);
+        if(!r.available){results[w][id]={status:'unavailable',items:[],reason:r.reason};continue;}
+        const items=r.measure(doc);results[w][id]={status:items.length?'fail':'pass',items};}
+    }
+  }finally{frame.remove();}
+  return {results,text};
+}
+
+/* ============ REVIEW REPOSITORY (browser adapter, versioned + validated) ============ */
+let KEY='releaseqa.reviews',VERSION=1;
+const validReview = r => r&&r.v===VERSION&&typeof r.id==='string'&&(fixtureOf(r)||(r.fixtureKey==='upload'&&r.upload&&typeof r.upload.html==='string'&&LOCALES[r.upload.locale]))&&Array.isArray(r.runs)&&Array.isArray(r.revisions)&&r.revisions.length&&typeof r.activeRevisionId==='string'&&(r.scope===null||(r.scope&&Array.isArray(r.scope.widths)&&Array.isArray(r.scope.rules)));
+const Repo = {problem:null,denied:false,
+  read(){let raw;try{raw=localStorage.getItem(KEY);}catch{this.denied=true;return {reviews:{},last:null};}
+    if(!raw)return {reviews:{},last:null};
+    try{const d=JSON.parse(raw);if(!d||d.version!==VERSION||typeof d.reviews!=='object')throw 0;const ok={};let bad=0;
+      for(const [id,r] of Object.entries(d.reviews))validReview(r)?ok[id]=r:bad++;
+      if(bad)this.problem=bad+' saved review'+(bad>1?'s':'')+' couldn’t be read, so '+(bad>1?'they were':'it was')+' skipped.';
+      return {reviews:ok,last:ok[d.last]?d.last:null};}
+    catch{this.problem='Your saved reviews couldn’t be read. They were set aside so you can start fresh.';try{localStorage.setItem(KEY+'.unreadable',raw);localStorage.removeItem(KEY);}catch{}return {reviews:{},last:null};}},
+  write(d){try{localStorage.setItem(KEY,JSON.stringify({version:VERSION,...d}));this.denied=false;return true;}catch{this.denied=true;return false;}},
+  list(){return Object.values(this.read().reviews).sort((a,b)=>b.updatedAt-a.updatedAt);},
+  get(id){return this.read().reviews[id]||null;},
+  save(r){const d=this.read();d.reviews[r.id]=r;d.last=r.id;return this.write(d);},
+  remove(id){const d=this.read();delete d.reviews[id];if(d.last===id)d.last=null;this.write(d);},
+  last(){const d=this.read();return d.last?d.reviews[d.last]:null;}};
+
+/* ============ STATE + DERIVATIONS ============ */
+let S=null;
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fx=()=>fixtureOf(S);
+const uid=p=>p+'-'+Math.random().toString(36).slice(2,8);
+const scopeKey=sc=>sc?[sc.stateId,sc.locale,[...sc.widths].sort((a,b)=>a-b).join(','),[...sc.rules].sort().join(',')].join('|'):'';
+const rev=id=>S.revisions.find(r=>r.id===id);
+const activeRev=()=>rev(S.activeRevisionId);
+const baseline=()=>[...S.runs].reverse().find(r=>r.kind==='baseline'&&r.scopeKey===scopeKey(S.scope));
+const retest=()=>[...S.runs].reverse().find(r=>r.kind==='retest'&&r.revisionId===S.activeRevisionId&&r.scopeKey===scopeKey(S.scope)&&r.ruleVersion===RULE_VERSION);
+function tally(run){const t={passed:0,total:0,unavailable:[],fails:[]};for(const w of run.scope.widths)for(const id of run.scope.rules){const x=run.results[w][id];if(x.status==='unavailable'){t.unavailable.push({w,id});continue;}t.total++;x.status==='pass'?t.passed++:t.fails.push({w,id,x});}return t;}
+function verification(){const b=baseline();if(!b)return {state:'none'};
+  if(S.activeRevisionId==='r0'){const t=tally(b);return t.fails.length?{state:'needs-fix',run:b,t}:{state:'pass',run:b,t,original:true};}
+  const r=retest();if(!r)return {state:'needs-retest'};const t=tally(r);return {state:t.fails.length?'fail':'pass',run:r,t};}
+function findings(){const b=baseline();if(!b)return [];const map={};
+  for(const w of b.scope.widths)for(const id of b.scope.rules){const x=b.results[w][id];if(x.status!=='fail')continue;
+    for(const it of x.items){const k=id+'|'+it.selector;const f=map[k]||(map[k]={id:k,ruleId:id,selector:it.selector,widths:[],per:{}});f.widths.push(w);f.per[w]=it;}}
+  const order={Blocker:0,Major:1,Minor:2};
+  return Object.values(map).map(f=>{const rc=fx().recipes[f.id]||{};const r=rule(f.ruleId);
+    return {...f,severity:rc.severity||r.severity,title:rc.title||r.genericTitle+' ('+f.selector+')',answer:rc.answer||r.genericTitle+' at '+f.widths.join(', ')+'px.',
+      cause:rc.cause||'The rule measured more content than the space available. Inspect '+f.selector+' for fixed widths, nowrap or overflow settings.',fixIds:rc.fixIds||[],manual:rc.manual||null,evidence:b.id};})
+    .sort((a,b)=>order[a.severity]-order[b.severity]);}
+const fmtItem=(id,x)=>{if(!x)return '—';if(x.status==='unavailable')return 'Unavailable';if(x.status==='pass')return 'Pass';const it=x.items[0];return id==='clip-text'?'Clipped '+it.measured+' / '+it.allowed+'px':'Page '+it.measured+' / '+it.allowed+'px';};
+const badge=(status,label)=>{const c={pass:'pass',fail:'fail',unavailable:'na',warn:'warn','needs-review':'warn',approved:'pass','changes-requested':'fail'}[status]||'na';return '<span class="b '+c+'">'+esc(label)+'</span>';};
+const live=m=>{const l=$('#live');l.textContent='';setTimeout(()=>l.textContent=m,30);};
+function commit(){S.updatedAt=Date.now();Repo.save(S);render();}
+function newReview(key){return {v:VERSION,id:uid('rev'),fixtureKey:key,name:FIXTURES[key]?FIXTURES[key].name:'Uploaded screen',createdAt:Date.now(),updatedAt:Date.now(),scope:null,
+  runs:[],revisions:[{id:'r0',parentId:null,fixIds:[],label:'Original (immutable)'}],activeRevisionId:'r0',manual:{},acceptance:null,releaseApproved:false,exported:false};}
+
+/* ============ FRAME RENDERER (preview, compare, present) ============ */
+const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36);};
+function frames(box,panes,w,sel){
+  const key=w+'|'+sel+'|'+panes.map(p=>p.tag+hash(p.html)).join('|');
+  if(box._key!==key){box._key=key;
+    box.innerHTML=panes.map(p=>'<figure class="dev"><figcaption><b>'+esc(p.tag)+'</b><span></span></figcaption><div class="vp"><div class="sc" style="width:'+w+'px"><iframe sandbox="allow-same-origin" tabindex="-1" title="'+esc(p.tag)+' screen at '+w+' pixels"></iframe><div class="ring" hidden></div></div></div></figure>').join('');
+    box.querySelectorAll('iframe').forEach((f,i)=>{f.width=w;f.style.width=w+'px';f.style.height='600px';
+      f.onload=()=>{const d=f.contentDocument;if(!d)return;const h=Math.max(d.documentElement.scrollHeight,460);f.style.height=h+'px';f.dataset.h=h;
+        const ring=f.nextElementSibling;ring.hidden=true;
+        if(sel){let el=null;try{el=d.querySelector(sel);}catch{}if(el){const r=el.getBoundingClientRect();Object.assign(ring.style,{left:r.left-5+'px',top:r.top-5+'px',width:r.width+10+'px',height:r.height+10+'px'});ring.hidden=false;}}
+        fit(box);};
+      f.srcdoc=panes[i].html;});}
+  fit(box);}
+function fit(box){const figs=[...box.querySelectorAll('.dev')];if(!figs.length)return;
+  const per=(box.clientWidth-26-(figs.length-1)*16)/figs.length;
+  for(const fig of figs){const sc=fig.querySelector('.sc'),f=fig.querySelector('iframe');const w=parseFloat(sc.style.width);
+    const s=Math.max(.4,Math.min(1,per/w));const h=+f.dataset.h||600;sc.style.transform='scale('+s+')';
+    const vp=fig.querySelector('.vp');vp.style.width=w*s+'px';vp.style.height=h*s+'px';
+    fig.querySelector('figcaption span').textContent=w+'px viewport · shown at '+Math.round(s*100)+'%';}}
+const ro=new ResizeObserver(es=>es.forEach(e=>fit(e.target)));
+['#frames','#presentFrames','#heroFrames'].forEach(s=>ro.observe($(s)));
+
+/* ============ RENDER ============ */
+function renderBanner(){const msgs=[];
+  if(Repo.problem)msgs.push(['Saved data problem: '+Repo.problem,'dismissProblem','Dismiss']);
+  if(Repo.denied)msgs.push(['Browser storage is blocked here, so this review won’t be there after a refresh. You can still finish it and export it.','','']);
+  $('#banner').innerHTML=msgs.map(([m,a,l])=>'<div class="banner" role="alert"><span>'+esc(m)+'</span>'+(a?'<button data-act="'+a+'">'+l+'</button>':'')+'</div>').join('');}
+function renderWs(){
+  const v=verification(),b=baseline(),F=findings(),sc=S.scope;
+  $('#wsTitle').textContent=S.name;
+  $('#scopeChip').textContent=sc?fx().states.find(s=>s.id===sc.stateId).name+' · '+sc.locale+' · '+sc.widths.length+' widths · '+sc.rules.length+' rule'+(sc.rules.length>1?'s':''):'Scope not set';
+  $('#saveChip').textContent=Repo.denied?'Not saved (storage blocked)':'Saved in this browser';
+  // steps
+  const st=[['Review',!!b],['Compare fixes',UI.candidate.length>0||S.revisions.length>1],['Apply to a copy',S.activeRevisionId!=='r0'||v.original&&v.state==='pass'],['Retest',v.state==='pass'],['Export',S.exported]];
+  const now=st.findIndex(s=>!s[1]);
+  $('#steps').innerHTML=st.map(([n,d],i)=>'<span class="step '+(d?'done':i===now?'now':'')+'">'+(d?'✓ ':'')+n+' <em>'+(d?'done':i===now?'current':'to do')+'</em></span>').join('');
+  // selection
+  const manual=fx().manual;
+  if(!UI.selected||![...F.map(f=>f.id),...manual.map(m=>m.id)].includes(UI.selected))UI.selected=F[0]?.id||null;
+  const sel=F.find(f=>f.id===UI.selected),selM=manual.find(m=>m.id===UI.selected);
+  if(sc&&!sc.widths.includes(UI.width))UI.width=(sel&&sel.widths[0])||sc.widths[0];
+  // rail
+  const runsHtml=S.runs.slice().reverse().map(r=>{const cur=r.scopeKey===scopeKey(sc)&&r.ruleVersion===RULE_VERSION&&(r.kind==='baseline'||r.revisionId===S.activeRevisionId);const t=tally(r);
+    return '<li><span>'+esc(r.label)+'</span><span>'+(t.fails.length?badge('fail',t.fails.length+' failed'):badge('pass',t.passed+'/'+t.total+' passed'))+(cur?'':' <span class="b na">older</span>')+'</span></li>';}).join('')||'<li class="muted">No runs yet</li>';
+  const revHtml=S.revisions.map(r=>'<li><span>'+esc(r.id)+' · '+esc(r.label)+'</span>'+(r.id===S.activeRevisionId?'<span class="b ind">active</span>':'<button class="ghost" style="min-height:32px;padding:2px 8px" data-act="useRev" data-arg="'+r.id+'">Use</button>')+'</li>').join('');
+  const fItem=f=>'<li><button class="fbtn" data-act="select" data-arg="'+esc(f.id)+'" data-k="f-'+esc(f.id)+'" aria-current="'+(f.id===UI.selected)+'"><span class="row">'+badge('fail',f.severity)+'<span class="sm muted">'+esc(rule(f.ruleId).name)+'</span></span><span class="t">'+esc(f.title)+'</span><span class="sm muted">'+f.widths.join(', ')+'px · <code>'+esc(f.selector)+'</code></span></button></li>';
+  const mItem=m=>{const s=S.manual[m.id]||'needs-review';return '<li><button class="fbtn" data-act="select" data-arg="'+m.id+'" data-k="f-'+m.id+'" aria-current="'+(m.id===UI.selected)+'"><span class="row">'+badge(s,{'needs-review':'Needs human review',approved:'Approved by reviewer','changes-requested':'Changes requested'}[s])+'</span><span class="t">'+esc(m.title)+'</span><span class="sm muted">Not part of the layout score</span></button></li>';};
+  $('#rail').innerHTML='<section class="card findings-card"><h2>Findings '+(b?'<span class="muted">('+F.length+')</span>':'')+'</h2>'+(b?(F.length?'<ul class="flist">'+F.map(fItem).join('')+'</ul>':'<p class="sm">'+badge('pass','No layout failures')+'</p>'):'<p class="sm muted">Run the review to see findings.</p>')+
+    '<h2 style="margin-top:16px">Human review</h2><ul class="flist">'+manual.map(mItem).join('')+'</ul></section>'+
+    '<section class="card"><h2>Revisions</h2><ul class="hist">'+revHtml+'</ul><p class="sm muted" style="margin:8px 0 0">The original never changes. Fixes always go on copies.</p></section>'+
+    '<section class="card"><h2>Run history</h2><ul class="hist">'+runsHtml+'</ul></section>';
+  $('#picker').innerHTML='<label class="sm" for="pick"><b>Finding</b></label><select id="pick" data-k="pick">'+(F.length?'':'<option value="">'+(b?'No layout failures':'Run the review first')+'</option>')+F.map(f=>'<option value="'+esc(f.id)+'"'+(f.id===UI.selected?' selected':'')+'>'+esc(f.severity+': '+f.title+' ('+f.widths.join(', ')+'px)')+'</option>').join('')+manual.map(m=>'<option value="'+m.id+'"'+(m.id===UI.selected?' selected':'')+'>Human review: '+esc(m.title)+'</option>').join('')+'</select>';
+  // run state
+  $('#runState').innerHTML=UI.busy?'<div class="card" role="status"><b>'+esc(UI.progress)+'</b><div class="sm muted">Waiting for fonts, then measuring each width in a frame with scripts turned off.</div></div>'
+    :UI.error?'<div class="card" role="alert" style="border-color:var(--fail)"><b class="err">Scan couldn’t finish.</b> <span>'+esc(UI.error)+'</span><div class="sm muted">Your scope and earlier results are kept.</div><div class="row" style="margin-top:8px"><button class="pri" data-act="retry" data-k="retry">Retry scan</button><button data-act="openScope">Edit scope</button><button class="ghost" data-act="dismissErr">Dismiss</button></div></div>'
+    :!b?'<div class="card"><b>Ready to measure.</b> <span class="muted">Set the scope, then run the review.</span> <button class="pri" data-act="openScope" style="margin-left:8px">Set scope and run</button></div>':'';
+  renderPreview(sel);renderFixes(sel);renderRetest(v);renderInsp(sel,selM,v,b);
+  $('[data-act=openExport]').disabled=!b;$('[data-act=present]').disabled=!b;
+  $$('[data-act=openScope],[data-act=retry]').forEach(x=>x.disabled=UI.busy);
+}
+const $$=s=>[...document.querySelectorAll(s)];
+function proposedHtml(){const act=activeRev().fixIds;if(!UI.candidate.length)return {html:htmlFor(act),label:activeRev().id==='r0'?'Proposed (no fix chosen yet)':'Proposed: '+activeRev().id+' '+activeRev().label};
+  const ids=[...act.filter(i=>!conflicts([i,...UI.candidate]).length),...UI.candidate];return {html:htmlFor([...new Set(ids)]),label:'Proposed preview: '+UI.candidate.map(i=>fixById(i).title).join(' + ')+' (not applied yet)'};}
+function renderPreview(sel){const sc=S.scope;if(!sc){$('#frames').innerHTML='<p class="muted">No scope yet.</p>';$('#frames')._key='';$('#vpSeg').innerHTML='';$('#modeSeg').innerHTML='';$('#pvNote').textContent='';return;}
+  const b=baseline(),r=retest(),w=UI.width,useR=UI.view!=='original'&&r;
+  $('#vpSeg').innerHTML=sc.widths.map(x=>{const src=useR?r:b;let st='';if(src){const fails=sc.rules.some(id=>src.results[x][id].status==='fail');st=fails?'<span class="b fail">fail</span>':'<span class="b pass">pass</span>';}
+    return '<button data-act="width" data-arg="'+x+'" data-k="w'+x+'" aria-pressed="'+(x===w)+'">'+x+st+'</button>';}).join('');
+  $('#modeSeg').innerHTML=[['original','Original'],['proposed','Proposed'],['compare','Compare']].map(([m,l])=>'<button data-act="view" data-arg="'+m+'" data-k="m'+m+'" aria-pressed="'+(UI.view===m)+'">'+l+'</button>').join('');
+  const P=proposedHtml(),O={tag:'Original',html:fx().html};
+  const panes=UI.view==='original'?[O]:UI.view==='proposed'?[{tag:P.label,html:P.html}]:[O,{tag:P.label,html:P.html}];
+  const ring=sel&&sel.selector!=='html'?sel.selector:'';
+  frames($('#frames'),panes,w,ring);
+  const it=sel&&sel.per[w];
+  $('#pvNote').textContent=(it?'Ringed element: '+sel.selector+' at '+w+'px. Measured '+it.measured+'px of content in '+it.allowed+'px of space. ':sel?'This finding doesn’t occur at '+w+'px; pick '+sel.widths.join(' or ')+'px to see it. ':'')+'Scaling only changes how the preview is shown. The measured viewport stays at '+w+'px.';}
+function renderFixes(sel){const box=$('#fixCard');
+  if(!sel){box.innerHTML='<h2 id="fixTitle">Fix options</h2><p class="muted sm" style="margin:6px 0 0">'+(baseline()?'Select a layout finding to see fixes for it.':'Fixes appear after the first scan.')+'</p>';return;}
+  if(!sel.fixIds.length){box.innerHTML='<h2 id="fixTitle">Fix options</h2><div class="empty"><span class="big">No automated fix for this finding</span><span class="muted">'+esc(sel.manual||'Follow the instructions in the inspector, then retest.')+'</span></div>';return;}
+  const act=activeRev().fixIds,c=conflicts(UI.candidate);
+  box.innerHTML='<h2 id="fixTitle">Fix options <span class="muted sm">for '+esc(sel.title)+'</span></h2><p class="sm muted" style="margin:4px 0 0">Selecting a fix previews it. Fixes that don’t clash can be applied together. Both options keep the approved '+esc(fx().locale.name)+' wording unchanged.</p><div class="fixes">'+
+    sel.fixIds.map(id=>{const f=fixById(id);return '<label class="fix"><input type="checkbox" data-act="cand" value="'+f.id+'" data-k="c'+f.id+'"'+(UI.candidate.includes(f.id)?' checked':'')+'><div><div class="t">'+esc(f.title)+(f.recommended?' <span class="b ind">Recommended</span>':'')+(act.includes(f.id)?' <span class="b pass">In active revision</span>':'')+'</div><dl><dt>Effect</dt><dd>'+esc(f.effect)+'</dd><dt>Trade-off</dt><dd>'+esc(f.tradeoff)+'</dd><dt>Applies</dt><dd>'+esc(f.widths)+'</dd><dt>Writes</dt><dd><code>'+esc(f.writes.map(w=>w[0]+' { '+w[1]+' }').join(', '))+'</code></dd></dl><pre style="margin-top:8px">'+esc(f.css)+'</pre></div></label>';}).join('')+'</div>'+
+    (c.length?'<p class="sm" style="margin:10px 0 0">'+badge('warn','Conflict')+' Both fixes write <code>'+esc(c.map(x=>x.key).join(', '))+'</code>. You’ll choose one when you apply.</p>':'')+
+    '<div class="row" style="margin-top:12px"><button class="pri" data-act="apply" data-k="apply"'+(UI.candidate.length&&!UI.busy?'':' disabled')+'>Apply to a copy</button><button data-act="undo" data-k="undo"'+(S.activeRevisionId==='r0'||UI.busy?' disabled':'')+'>Undo to '+esc(activeRev().parentId||'r0')+'</button><button class="ghost" data-act="clearCand"'+(UI.candidate.length?'':' disabled')+'>Clear selection</button></div>';}
+function renderRetest(v){const box=$('#retestCard'),b=baseline(),sc=S.scope;
+  if(!b){box.innerHTML='<h2 id="rtTitle">Retest</h2><p class="muted sm" style="margin:6px 0 0">The retest uses the same rules and widths as the first scan.</p>';return;}
+  const r=retest(),act=activeRev(),orig=S.activeRevisionId==='r0';
+  const stale=!r&&S.runs.some(x=>x.kind==='retest');
+  const head=orig?(v.state==='pass'?'<p class="sm" style="margin:4px 0 0">The original passes every selected check, so there’s nothing to fix. '+badge('pass','Verified original')+'</p>':'<p class="sm muted" style="margin:4px 0 0">Apply a fix to a copy, then retest that revision.</p>')
+    :'<div class="row" style="margin-top:8px"><button class="pri" data-act="retest" data-k="retest"'+(UI.busy?' disabled':'')+'>Retest '+esc(act.id)+' at '+sc.widths.length+' widths</button>'+(stale?'<span class="sm muted">Earlier retests were for another revision or scope. They’re kept in run history but aren’t current.</span>':'')+'</div>';
+  let body='';const src=r||(orig?b:null);
+  {const t=src?tally(src):null;
+    body=(!t?'<p class="sm" style="margin:8px 0 0">'+badge('warn','Not verified')+' No retest of '+esc(act.id)+' for the current scope yet.</p>':'<div class="tally"><span><b>'+t.passed+'</b> of '+t.total+' scoped checks passed</span>'+(t.fails.length?badge('fail',t.fails.length+' blocker'+(t.fails.length>1?'s':'')+' remaining'):badge('pass','No blockers'))+(t.unavailable.length?badge('unavailable',t.unavailable.length+' unavailable, not counted as passes'):'')+(r&&r.textSame!=null?(r.textSame?badge('pass',fx().locale.name+' wording identical to the original'):badge('fail','Wording changed: needs reviewer approval')):'')+'</div>')+
+    '<div class="tbl"><table><thead><tr><th>Width</th><th>Rule</th><th>Original ('+esc(b.id)+')</th><th>'+(r?'Corrected '+esc(act.id)+' ('+esc(r.id)+')':'Corrected')+'</th></tr></thead><tbody>'+
+    sc.widths.flatMap(w=>sc.rules.map(id=>{const o=b.results[w][id],c=r?r.results[w][id]:null;return '<tr><td class="num">'+w+'px</td><td>'+esc(rule(id).name)+'</td><td>'+badge(o.status,fmtItem(id,o))+'</td><td>'+(c?badge(c.status,fmtItem(id,c)):'<span class="muted">—</span>')+'</td></tr>';})).join('')+'</tbody></table></div>';}
+  box.innerHTML='<h2 id="rtTitle">Retest</h2>'+head+body;}
+function ticket(f){const sc=S.scope,act=activeRev(),fixes=act.fixIds.length?act.fixIds:f.fixIds.slice(0,1);
+  return ['[Release QA] '+f.severity+': '+f.title,'Workflow: '+fx().workflow.name+' / '+fx().states[0].name,'Locale: '+sc.locale+' | Widths in scope: '+sc.widths.join(', ')+'px | Rules: '+RULE_VERSION,'Selector: '+f.selector,
+    'Measured: '+f.widths.map(w=>w+'px → '+f.per[w].measured+'px content in '+f.per[w].allowed+'px').join('; '),'Cause: '+f.cause,'','Steps to reproduce:',...repro(f).map((s,i)=>(i+1)+'. '+s),'',
+    f.fixIds.length?'Suggested fix ('+fixes.map(i=>fixById(i).title).join(' + ')+'):\n'+patchCss(fixes):'Fix: '+(f.manual||'Manual change needed.'),'','Retest: '+retestText(f),'Evidence: run '+f.evidence].join('\n');}
+const repro=f=>{const w=f.widths[0],it=f.per[w];return ['Open "'+fx().states[0].name+'" in locale '+S.scope.locale+' with the viewport set to '+w+'px wide.','Wait until fonts have loaded.',
+  f.ruleId==='clip-text'?'Inspect '+f.selector+': its scrollWidth is '+it.measured+'px but its clientWidth is only '+it.allowed+'px.':'Compare document scrollWidth ('+it.measured+'px) with the viewport width ('+it.allowed+'px). The overflow starts at '+f.selector+'.'];};
+const retestText=f=>'Run "'+S.scope.rules.filter(id=>rule(id).available).map(id=>rule(id).name).join('" and "')+'" at '+S.scope.widths.join(', ')+'px. It passes when '+rule(f.ruleId).passWhen+' at every width.';
+function renderInsp(sel,selM,v,b){const box=$('#insp');
+  if(!b){box.innerHTML='<section class="card"><div class="empty"><span class="big">Nothing measured yet</span><span class="muted">Choose the widths and rules, then run the review. Results show up here, starting with the answer.</span><button class="pri" data-act="openScope">Set scope and run</button></div></section>';return;}
+  if(selM){const s=S.manual[selM.id]||'needs-review';
+    box.innerHTML='<section class="card"><span class="b warn">Human review</span><p class="answer">'+esc(selM.title)+': a fluent reader has to approve this.</p><p class="sm">'+esc(selM.detail)+'</p><h3>Wording under review</h3><p class="gu" style="font-size:18px;margin:0">'+esc(selM.quote)+'</p><h3>Reviewer decision</h3><div class="radios" role="radiogroup" aria-label="Reviewer decision">'+
+    [['needs-review','Needs human review'],['approved','Approved by reviewer'],['changes-requested','Changes requested']].map(([k,l])=>'<label><input type="radio" name="mr" data-act="manual" data-arg="'+selM.id+'" value="'+k+'"'+(s===k?' checked':'')+'> '+l+'</label>').join('')+
+    '</div><p class="sm muted" style="margin:10px 0 0">This item doesn’t affect the layout score. Release QA never marks wording as verified on its own; a person has to approve it.</p></section>';return;}
+  if(!sel){const t=tally(b);box.innerHTML='<section class="card"><div class="empty">'+badge('pass','Clean run')+'<span class="big">No layout failures at '+S.scope.widths.length+' widths</span><span class="muted">'+t.passed+' of '+t.total+' scoped checks passed'+(t.unavailable.length?'. '+t.unavailable.length+' check'+(t.unavailable.length>1?'s were':' was')+' unavailable and not counted':'')+'. One item still needs a person to check it: '+esc(fx().manual[0].title)+'.</span><button data-act="select" data-arg="mr-grammar">Open human review</button></div></section>';return;}
+  const r=retest();const w=UI.width;
+  box.innerHTML='<section class="card"><div class="row">'+badge('fail',sel.severity)+'<span class="sm muted">'+esc(rule(sel.ruleId).name)+' · '+esc(sel.ruleId)+'</span></div><p class="answer">'+esc(sel.answer)+'</p>'+
+  '<h3>Measurements</h3><div class="tbl" style="margin:0"><table><thead><tr><th>Width</th><th>Content</th><th>Allowed</th><th>Original</th>'+(r?'<th>'+esc(activeRev().id)+'</th>':'')+'</tr></thead><tbody>'+
+  S.scope.widths.map(x=>{const it=sel.per[x];const c=r?r.results[x][sel.ruleId]:null;const still=c&&c.items.some(i=>i.selector===sel.selector);
+    return '<tr'+(x===w?' style="background:var(--indigo-soft)"':'')+'><td class="num">'+x+'px</td><td class="num">'+(it?it.measured+'px':'—')+'</td><td class="num">'+(it?it.allowed+'px':'—')+'</td><td>'+(it?badge('fail','Fail'):badge('pass','Pass'))+'</td>'+(r?'<td>'+(c.status==='unavailable'?badge('unavailable','Unavailable'):still?badge('fail','Fail'):badge('pass','Pass'))+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>'+
+  '<h3>Cause</h3><p style="margin:0">'+esc(sel.cause)+'</p>'+
+  '<h3>Where</h3><dl class="kv"><dt>Selector</dt><dd><code>'+esc(sel.selector)+'</code></dd><dt>Affected</dt><dd>'+sel.widths.join(', ')+'px</dd><dt>Evidence</dt><dd>'+esc(sel.evidence)+' · '+esc(fx().revision)+' · '+RULE_VERSION+'</dd></dl>'+
+  '<h3>Change</h3>'+(sel.fixIds.length?'<pre>'+esc(patchCss(activeRev().fixIds.length?activeRev().fixIds:[sel.fixIds[0]]))+'</pre><p class="sm muted" style="margin:6px 0 0">'+(activeRev().fixIds.length?'From the active revision '+esc(activeRev().id)+'.':'Recommended option. Nothing has been applied yet.')+' Wording change: none.</p>':'<p style="margin:0">'+esc(sel.manual||'Manual change needed.')+'</p>')+
+  '<h3>Steps to reproduce</h3><ol>'+repro(sel).map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>'+
+  '<h3>Retest instructions</h3><p style="margin:0">'+esc(retestText(sel))+'</p>'+
+  '<div class="row" style="margin-top:14px"><button data-act="copyTicket" data-k="copyTicket">Copy ticket</button><button data-act="copyPatch" data-k="copyPatch"'+(sel.fixIds.length?'':' disabled')+'>Copy patch</button></div></section>';}
+
+/* ============ DIALOGS ============ */
+let draft=null;
+function openScope(){draft=S.scope?structuredClone(S.scope):{stateId:fx().states[0].id,locale:fx().locale.code,widths:[...SETTINGS.widths],rules:[...SETTINGS.rules]};renderScope();$('#scopeDlg').showModal();}
+function renderScope(err){const d=draft;
+  $('#scopeBody').innerHTML='<header><h2 id="scopeH">Review scope</h2><button class="ghost" data-act="closeDlg" data-arg="scopeDlg" aria-label="Close">Close</button></header>'+
+  '<fieldset><legend>Screen state</legend>'+fx().states.map(s=>'<label class="opt"><input type="radio" name="st" checked disabled><div><b>'+esc(s.name)+'</b><div class="sm muted">'+esc(fx().workflow.name)+'. This sample has one state; the data model can group more.</div></div></label>').join('')+'</fieldset>'+
+  '<fieldset><legend>Language to check</legend><div class="pills">'+Object.values(LOCALES).map(l=>{const can=S.fixtureKey==='survey'||S.fixtureKey==='survey_ta'||S.fixtureKey==='upload';const off=!can&&l.code!==fx().locale.code;return '<label class="pill"'+(off?' style="opacity:.55"':'')+'><input type="radio" name="dloc" data-act="dloc" value="'+l.code+'"'+(d.locale===l.code?' checked':'')+(off?' disabled':'')+'> '+esc(l.label)+'</label>';}).join('')+'</div><span class="sm muted">Switching language runs the review on that language\u2019s screen. Earlier runs stay in the history.</span></fieldset>'+
+  '<fieldset><legend>Preset</legend><div class="row"><button data-act="preset" data-arg="mobile">Mobile readability</button><button data-act="preset" data-arg="all">All widths, all available rules</button></div><div class="sm muted">Mobile readability runs at 360 and 390px with the clipped text and page overflow rules.</div></fieldset>'+
+  '<fieldset><legend>Widths</legend><div class="pills">'+WIDTHS.map(w=>'<label class="pill"><input type="checkbox" data-act="dw" value="'+w+'"'+(d.widths.includes(w)?' checked':'')+'> '+w+'px</label>').join('')+'</div></fieldset>'+
+  '<fieldset><legend>Rules</legend>'+RULES.map(r=>'<label class="opt'+(r.available?'':' off')+'"><input type="checkbox" data-act="dr" value="'+r.id+'"'+(d.rules.includes(r.id)?' checked':'')+'><div><b>'+esc(r.name)+'</b> '+(r.available?'':'<span class="b na">Unavailable in this demo</span>')+'<div class="sm muted">'+esc(r.desc)+'</div></div></label>').join('')+
+  '<div class="opt off" style="cursor:default"><span></span><div><b>'+esc(fx().locale.name)+' grammar</b> <span class="b warn">Needs human review</span><div class="sm muted">Always listed for a person to review. It doesn’t affect the layout score.</div></div></div></fieldset>'+
+  (err?'<p class="err" role="alert" style="margin:0">'+esc(err)+'</p>':'')+
+  '<footer><button data-act="closeDlg" data-arg="scopeDlg">Cancel</button><button class="pri" data-act="runScope" data-k="runScope"'+(UI.busy?' disabled':'')+'>'+(S.scope?'Run review with this scope':'Run review')+'</button></footer>';}
+function openExport(){renderExport();$('#exportDlg').showModal();}
+function exportOpts(){const v=verification(),b=baseline();const ok=v.state==='pass';
+  const why=!b?'Run a scan first.':ok?'':v.state==='needs-retest'?'Retest the active revision first.':v.state==='fail'?'The latest retest still has blockers.':'Apply a fix and pass a retest first.';
+  return [{id:'md',name:'Review instructions (Markdown)',desc:'Scope, findings, measurements, manual reviews, patch and verification status.',ok:!!b,why:b?'':'Run a scan first.'},
+    {id:'html',name:'Corrected HTML (standalone)',desc:'The corrected screen as one static HTML file, with no scripts.',ok,why},
+    {id:'full',name:'Full handoff (HTML)',desc:'The review, patch, before-and-after evidence and a static preview of the corrected screen.',ok,why}];}
+function renderExport(){const o=exportOpts();if(!o.find(x=>x.id===UI.exportFmt).ok)UI.exportFmt='md';const v=verification();
+  $('#exportBody').innerHTML='<header><h2 id="exportH">Export and present</h2><button class="ghost" data-act="closeDlg" data-arg="exportDlg">Close</button></header>'+
+  '<p class="sm" style="margin:0">Verification: '+(v.state==='pass'?badge('pass','Passed for '+(v.original?'original':activeRev().id)+' and the current scope'):badge('warn','Not verified for the active revision and scope'))+'</p>'+
+  '<div class="radios" role="radiogroup" aria-label="Export format">'+o.map(x=>'<label class="opt'+(x.ok?'':' off')+'"><input type="radio" name="ef" data-act="efmt" value="'+x.id+'"'+(UI.exportFmt===x.id?' checked':'')+(x.ok?'':' disabled')+'><div><b>'+esc(x.name)+'</b><div class="sm muted">'+esc(x.desc)+'</div>'+(x.ok?'':'<div class="sm err">'+esc(x.why)+'</div>')+'</div></label>').join('')+'</div>'+
+  '<footer><button data-act="present">Open Present mode</button><button data-act="copyExport">Copy contents</button><button class="pri" data-act="download" data-k="download">Download</button></footer>';}
+function openAccept(){renderAccept();$('#acceptDlg').showModal();}
+function renderAccept(){const v=verification(),a=S.acceptance;
+  const grammar=S.manual['mr-grammar']||'needs-review';
+  $('#acceptBody').innerHTML='<header><h2 id="acceptH">Accept review and release</h2><button class="ghost" data-act="closeDlg" data-arg="acceptDlg">Close</button></header>'+
+  '<fieldset><legend>1 · Accept the review</legend>'+(a?'<p style="margin:0">'+badge('pass','Accepted')+' Locked to revision <b>'+esc(a.revisionId)+'</b>, run <b>'+esc(a.runId)+'</b> and scope <code>'+esc(a.scopeKey)+'</code>, '+esc(new Date(a.at).toLocaleString())+'. This record can’t be changed.</p>'+(a.revisionId!==S.activeRevisionId||a.scopeKey!==scopeKey(S.scope)?'<p class="sm">'+badge('warn','Active work has moved on')+' The accepted record still points to the version above.</p>':'')
+    :'<p class="sm" style="margin:0">Accepting locks the scope, revision and passing run. '+(v.state==='pass'?'':badge('warn','Needs a passing retest first'))+'</p><div><button class="pri" data-act="accept"'+(v.state==='pass'?'':' disabled')+'>Accept review</button></div>')+'</fieldset>'+
+  '<fieldset><legend>2 · Quote and invoice</legend>'+acceptBilling()+'</fieldset>'+
+  '<fieldset><legend>3 · Release approval</legend><label class="opt"><input type="checkbox" data-act="release"'+(S.releaseApproved?' checked':'')+'><div><b>Approve for release</b><div class="sm muted">Recorded separately from accepting the review and from payment. '+esc(fx().locale.name)+' wording: '+badge(grammar,{'needs-review':'needs human review',approved:'approved','changes-requested':'changes requested'}[grammar])+'</div></div></label></fieldset>';}
+
+/* ============ EXPORTS ============ */
+function reportMd(){const b=baseline(),r=retest(),v=verification(),sc=S.scope,F=findings(),act=activeRev();
+  const L=['# '+S.name+': Release QA review','','- Workflow: '+fx().workflow.name+' / '+fx().states[0].name,'- Locale: '+sc.locale,'- Widths: '+sc.widths.join(', ')+'px','- Rules: '+sc.rules.map(id=>rule(id).name+(rule(id).available?'':' (unavailable)')).join(', ')+' · '+RULE_VERSION,
+    '- Fixture revision: '+fx().revision+' · Active revision: '+act.id+' ('+act.label+')','- Verification: '+(v.state==='pass'?'PASSED for '+(v.original?'the original':act.id)+' at the current scope ('+v.run.id+')':'NOT VERIFIED for the active revision and scope'),'','## Findings',''];
+  if(!F.length)L.push('No layout failures in scope.');
+  for(const f of F)L.push('### '+f.severity+': '+f.title,'',f.answer,'','- Rule: '+f.ruleId+' · Selector: `'+f.selector+'`','- Affected widths: '+f.widths.join(', ')+'px','- Measured: '+f.widths.map(w=>w+'px: '+f.per[w].measured+'px content / '+f.per[w].allowed+'px allowed').join('; '),'- Cause: '+f.cause,'- Evidence: '+f.evidence,'','Steps to reproduce:',...repro(f).map((s,i)=>(i+1)+'. '+s),'','Retest: '+retestText(f),'');
+  L.push('## Original vs corrected','','| Width | Rule | Original | Corrected '+(r?act.id:'')+' |','|---|---|---|---|',...sc.widths.flatMap(w=>sc.rules.map(id=>'| '+w+'px | '+rule(id).name+' | '+fmtItem(id,b.results[w][id])+' | '+(r?fmtItem(id,r.results[w][id]):'not retested')+' |')),'');
+  if(act.fixIds.length)L.push('## Patch ('+act.id+')','','```css',patchCss(act.fixIds),'```','');
+  L.push('## Human review','',...fx().manual.map(m=>'- '+m.title+': '+(S.manual[m.id]||'needs-review')+' (not part of the layout score)'),'','Generated by the Release QA prototype. Sample fixture data.');return L.join('\n');}
+function handoffHtml(){const md=reportMd(),corr=htmlFor(activeRev().fixIds);
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(S.name)+': QA handoff</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:24px auto;padding:0 16px;color:#121a2a}pre{white-space:pre-wrap;background:#f3f5f9;padding:12px;border-radius:8px}.p{display:flex;gap:16px;flex-wrap:wrap}iframe{border:1px solid #d6dce6;border-radius:8px;background:#fff}</style></head><body><h1>QA handoff: '+esc(S.name)+'</h1>'+
+  '<div class="p"><figure><figcaption>Original · 360px</figcaption><iframe sandbox title="Original screen" width="360" height="460" srcdoc="'+esc(fx().html)+'"></iframe></figure><figure><figcaption>Corrected '+esc(activeRev().id)+' · 360px</figcaption><iframe sandbox title="Corrected screen" width="360" height="460" srcdoc="'+esc(corr)+'"></iframe></figure></div><h2>Review</h2><pre>'+esc(md)+'</pre></body></html>';}
+const fbase=()=>(S.name||'Review').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||'Review';
+const exportFile=fmt=>fmt==='md'?[fbase()+'_Review.md',reportMd(),'text/markdown']:fmt==='html'?[fbase()+'_Corrected.html',htmlFor(activeRev().fixIds),'text/html']:[fbase()+'_Handoff.html',handoffHtml(),'text/html'];
+let dl=null;(async()=>{try{dl=await window.claude?.use?.('downloads');}catch{dl=null;}})();
+async function save(name,data,type){
+  if(dl){try{await dl.save({filename:name,data});toast('Saved '+name);return true;}catch(e){if(e&&e.code==='declined'){toast('Download cancelled.');return false;}}}
+  try{const url=URL.createObjectURL(new Blob([data],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Download started: '+name+'. If nothing saves, use Copy contents.');return true;}
+  catch{toast('Downloads are blocked here. Use Copy contents instead.');return false;}}
+async function copy(text,label){try{await navigator.clipboard.writeText(text);toast(label+' copied');}catch{toast('Clipboard is blocked here. Select the text in the inspector and copy it by hand.');}}
+let tt;function toast(m){live(m);let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:99;max-width:calc(100vw - 32px);font-size:14px';document.body.append(t);}t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3600);}
+
+/* ============ ACTIONS ============ */
+async function runScan(){if(UI.busy)return;UI.busy=true;UI.error=null;const scope=structuredClone(S.scope);render();
+  try{const {results,text}=await measure(fx().html,scope,(i,w)=>{UI.progress='Measuring '+w+'px ('+(i+1)+' of '+scope.widths.length+')…';const el=$('#runState b');if(el)el.textContent=UI.progress;});
+    const n=S.runs.length+1;S.runs.push({id:'run-'+n,label:'Run '+n+' · Original · '+scope.widths.length+' widths',kind:'baseline',scope,scopeKey:scopeKey(scope),revisionId:'r0',fixtureRevision:fx().revision,ruleVersion:RULE_VERSION,results,text,at:Date.now()});
+    if(S.fixtureKey==='upload')genUploadFixes();UI.busy=false;UI.selected=null;UI.width=null;UI.view='original';const F=findings();commit();
+    live('Scan finished. '+(F.length?F.length+' finding'+(F.length>1?'s':'')+' at '+[...new Set(F.flatMap(f=>f.widths))].join(', ')+'px.':'No layout failures.'));}
+  catch(e){UI.busy=false;UI.error=e.message;render();live('Scan could not finish. '+e.message);}}
+async function runRetest(){if(UI.busy)return;UI.busy=true;UI.error=null;const scope=structuredClone(S.scope),act=activeRev();render();
+  try{const {results,text}=await measure(htmlFor(act.fixIds),scope,(i,w)=>{UI.progress='Retesting '+act.id+' at '+w+'px ('+(i+1)+' of '+scope.widths.length+')…';const el=$('#runState b');if(el)el.textContent=UI.progress;});
+    const b=baseline(),n=S.runs.length+1;S.runs.push({id:'run-'+n,label:'Run '+n+' · Retest '+act.id,kind:'retest',scope,scopeKey:scopeKey(scope),revisionId:act.id,fixtureRevision:fx().revision,ruleVersion:RULE_VERSION,results,textSame:b?b.text===text:null,at:Date.now()});
+    UI.busy=false;UI.view='compare';commit();const t=tally(S.runs.at(-1));live('Retest finished: '+t.passed+' of '+t.total+' checks passed'+(t.fails.length?', '+t.fails.length+' blockers remain.':'.'));}
+  catch(e){UI.busy=false;UI.error=e.message;render();live('Retest could not finish. '+e.message);}}
+function applyFixes(ids){const act=activeRev();const keep=act.fixIds.filter(i=>!conflicts([i,...ids]).length);const all=[...new Set([...keep,...ids])];
+  const id='r'+S.revisions.length;S.revisions.push({id,parentId:act.id,fixIds:all,label:all.map(i=>fixById(i).title).join(' + '),at:Date.now()});
+  S.activeRevisionId=id;UI.candidate=[];UI.view='proposed';commit();live('Applied to a copy as revision '+id+'. Retest to verify it.');}
+function openConflict(){const c=UI.candidate;
+  $('#conflictBody').innerHTML='<header><h2 id="conflictH">Choose one fix</h2></header><p style="margin:0">These fixes both write <code>'+esc(conflicts(c).map(x=>x.key).join(', '))+'</code>, so only one can apply.</p><div class="radios">'+c.map((id,i)=>'<label><input type="radio" name="cf" value="'+id+'"'+(i===0?' checked':'')+'> '+esc(fixById(id).title)+(fixById(id).recommended?' <span class="b ind">Recommended</span>':'')+'</label>').join('')+'</div><footer><button data-act="closeDlg" data-arg="conflictDlg">Cancel</button><button class="pri" data-act="resolve">Apply selected fix</button></footer>';
+  $('#conflictDlg').showModal();}
+function present(){UI.pWidth=UI.width||S.scope.widths[0];$('#present').hidden=false;$$('dialog[open]').forEach(d=>d.close());renderPresent();$('[data-act=closePresent]').focus();}
+function renderPresent(){const v=verification();
+  $('#presentSeg').innerHTML=S.scope.widths.map(w=>'<button data-act="pw" data-arg="'+w+'" aria-pressed="'+(w===UI.pWidth)+'">'+w+'px</button>').join('');
+  frames($('#presentFrames'),[{tag:'Before · original',html:fx().html},{tag:'After · '+activeRev().id+' '+activeRev().label,html:htmlFor(activeRev().fixIds)}],UI.pWidth,'');
+  $('#presentFoot').innerHTML='<span>'+esc(S.name)+' · '+esc(S.scope.locale)+'</span><span>'+(v.state==='pass'?badge('pass',v.t.passed+' of '+v.t.total+' scoped checks passed'):badge('warn','Not yet verified'))+'</span>';}
+
+const handlers={
+  startSample:()=>SESSION?quick('survey'):(UI.next='sample',go('signin')),startClean:()=>quick('clean'),startNofix:()=>quick('nofix'),
+  go:a=>go(a),
+  demoLogin:()=>{const accs=readAcc(),k=DEMO.email;if(!accs[k]){accs[k]={name:DEMO.name,org:DEMO.org,role:DEMO.role,pw:pwHash(k,DEMO.pw),created:Date.now()};writeAcc(accs);}signIn(accs[k],k,'demo');},
+  togglePw:()=>{UI.auth.show=!UI.auth.show;$$('.pw input').forEach(i=>i.type=UI.auth.show?'text':'password');$$('.pw button').forEach(b=>{b.textContent=UI.auth.show?'Hide':'Show';b.setAttribute('aria-label',(UI.auth.show?'Hide':'Show')+' password');});},
+  magic:()=>{const e=($('#siEmail')?.value||'').trim();if(!EMAIL_RE.test(e)){UI.auth.email=e;UI.auth.err={email:'Enter your work email first, then ask for a link.'};UI.auth.focus='siEmail';return render();}UI.auth={email:e};go('check-email');},
+  openMagic:()=>{const e=(UI.auth.email||'').toLowerCase();const acc=readAcc()[e];if(!acc){UI.auth.formErr='That link isn\u2019t valid. If you don\u2019t have an account yet, create one.';return render();}signIn(acc,e,'magic-link');},
+  ssoToggle:()=>{UI.auth.sso=!UI.auth.sso;render();},
+  openReset:()=>{const e=(UI.auth.email||'').toLowerCase();if(!readAcc()[e]){UI.auth={email:e,err:{email:'This reset link isn\u2019t valid. Check the email address or create an account.'}};return render();}UI.auth={resetFor:e};render();},
+  signOut:()=>signOut(),
+  createInvoice:()=>{if(!S.acceptance||BILL.mode!=='simulated')return;const existed=!!BILL.orders[S.id];const o=SIM.createInvoice(S);renderAccept();render();toast(existed?'Same idempotency key, so the existing invoice '+o.number+' was returned. No duplicate.':o.state==='draft'?'Invoice '+o.number+' was created but not finalized. Resume to finish.':'Invoice '+o.number+' is ready.');},
+  tamper:()=>{const q=SIM.quote(S,1);toast(q.error);render();},
+  openInvoice:a=>{if($('#acceptDlg').open){$('#acceptDlg').close();UI.invFromAccept=true;}openInvoice(a);},
+  closeInvoice:()=>{$('#invoiceView').hidden=true;UI.invoiceFor=null;render();if(UI.invFromAccept){UI.invFromAccept=false;openAccept();}},
+  payOut:a=>{const o=Object.values(BILL.orders).find(x=>x.id===UI.invoiceFor);if(!o)return;SIM.pay(o,a);renderInvoice();},
+  resumeInv:a=>{const o=Object.values(BILL.orders).find(x=>x.id===a);if(o&&o.state==='draft'){api('GET','/v1/invoices/'+o.invoiceId,200,'Resume: found the saved draft invoice. Finalizing it without creating a new one.');SIM.finalize(o);render();if(UI.invoiceFor)renderInvoice();if($('#acceptDlg').open)renderAccept();toast('Invoice '+o.number+' finalized.');}},
+  voidInv:a=>{const o=Object.values(BILL.orders).find(x=>x.id===a);if(o){SIM.void(o);render();toast('Voiding '+o.number+'\u2026');}},
+  receipt:a=>{const o=Object.values(BILL.orders).find(x=>x.id===a);if(o)save('Receipt_'+o.number+'.md',receipt(o),'text/markdown');},
+  addCard:()=>{SIM.addCard();render();toast('Test card saved through a SetupIntent.');},
+  portal:()=>{api('POST','/v1/billing_portal/sessions',200,'Customer portal session created for '+BILL.customer.id+'. The customer can update cards and download invoices there.');saveBill();render();toast('In production this opens the Stripe customer portal.');},
+  tool:a=>TOOLS[a](),scrollTo:a=>document.getElementById(a)?.scrollIntoView({behavior:'smooth'}),
+  menu:()=>{const s=$('#side');if(s.classList.contains('open'))return closeMenu();s.classList.add('open');$('#menuBtn').setAttribute('aria-expanded','true');const d=document.createElement('div');d.className='scrim';d.dataset.act='menu';document.body.append(d);s.querySelector('button')?.focus();},
+  open:a=>handlers.resume(a),
+  rf:a=>{UI.rf=a;render();},rsel:a=>{UI.rsel=UI.rsel===a?'':a;render();},
+  wback:()=>{UI.wiz.step--;UI.wiz.err='';render();},
+  wnext:()=>{const W=UI.wiz;W.err='';if(W.step===1&&!((W.source==='upload'&&W.upload)||W.source==='sample')){W.upErr='Upload an HTML file or pick a sample to continue.';return render();}if(W.step===2){if(!W.locale||!ENABLED_LOCALES.includes(W.locale)){W.err='Choose Gujarati or Tamil.';return render();}if(W.source==='upload'&&!W.upload.counts[W.locale]){W.err='This file has no '+LOCALES[W.locale].name+' text. Only Gujarati and Tamil screens can be checked right now. Upload a translated page.';return render();}}if(W.step===3){if(!draft.widths.length){W.err='Choose at least one width.';return render();}if(!draft.rules.length){W.err='Choose at least one rule.';return render();}}W.step++;render();},
+  wrun:()=>{const W=UI.wiz;const n=$('#wname');if(n)W.name=n.value.trim();if(W.source==='upload'){const U=W.upload;S=newReview('upload');S.upload={fileName:U.fileName,size:U.size,html:U.html,report:U.report,title:U.title,quote:U.quote,counts:U.counts,locale:W.locale};S.name=W.name||U.title||U.fileName;}else{S=newReview(W.sample);if(W.name)S.name=W.name;}S.scope=structuredClone(W.draft);S.scope.locale=W.locale;S.scope.stateId=fx().states[0].id;S.scope.widths.sort((a,b)=>a-b);UI.wiz=null;UI.candidate=[];UI.selected=null;UI.width=null;commit();go('review');runScan();},
+  upClear:()=>{Object.assign(UI.wiz,{upload:null,locale:null,draft:null,name:'',upErr:''});render();},
+  startUpload:()=>{UI.wiz=null;SESSION?go('new-review'):(UI.next='new-review',go('signin'));},
+  clearAll:()=>{if(!UI.confirmClear){UI.confirmClear=true;render();return;}for(const r of Repo.list())Repo.remove(r.id);S=null;UI.confirmClear=false;render();toast('All saved reviews deleted from this browser.');},
+  failNext:()=>{UI.failNext=!UI.failNext;render();toast(UI.failNext?'The next scan will fail on purpose.':'Simulated failure turned off.');},
+  corrupt:()=>{try{localStorage.setItem(KEY,'{"version":1,"reviews":{"bad":{"v":1,"id":7}}');}catch{}Repo.problem=null;Repo.list();render();},
+  dismissProblem:()=>{Repo.problem=null;render();},
+  resume:a=>{const r=Repo.get(a);if(!r){toast('That review couldn’t be opened.');return;}S=r;UI.candidate=[];UI.selected=null;UI.width=null;commit();go('review');live('Opened '+r.name);},
+  del:a=>{Repo.remove(a);render();},
+  home:()=>go('reviews'),
+  openScope,openExport,openAccept,present,
+  closePresent:()=>{$('#present').hidden=true;$('[data-act=present]')?.focus();},
+  closeDlg:a=>$('#'+a).close(),
+  preset:a=>{draft.widths=a==='mobile'?[360,390]:[...WIDTHS];draft.rules=a==='mobile'?['clip-text','page-overflow']:RULES.filter(r=>r.available).map(r=>r.id);$('#scopeDlg').open?renderScope():render();},
+  runScope:()=>{if(!draft.widths.length)return renderScope('Choose at least one width.');if(!draft.rules.length)return renderScope('Choose at least one rule.');
+    draft.widths.sort((a,b)=>a-b);if(S.fixtureKey==='upload'&&draft.locale!==S.upload.locale){S.upload.locale=draft.locale;UI.candidate=[];UI.selected=null;}if(draft.locale!==fx().locale.code&&VARIANT[draft.locale]&&(S.fixtureKey==='survey'||S.fixtureKey==='survey_ta')){const old=fx();S.fixtureKey=VARIANT[draft.locale];if(S.name===old.name)S.name=fx().name;UI.candidate=[];UI.selected=null;}S.scope=structuredClone(draft);$('#scopeDlg').close();commit();runScan();},
+  retry:()=>runScan(),dismissErr:()=>{UI.error=null;render();},
+  select:a=>{UI.selected=a;const f=findings().find(x=>x.id===a);if(f){UI.width=f.widths[0];if(UI.view!=='compare')UI.view='original';}render();},
+  width:a=>{UI.width=+a;render();},view:a=>{UI.view=a;render();},
+  useRev:a=>{S.activeRevisionId=a;UI.candidate=[];commit();live('Revision '+a+' is now active. Verification has to be redone.');},
+  apply:()=>{if(conflicts(UI.candidate).length)return openConflict();applyFixes(UI.candidate);},
+  resolve:()=>{const id=document.querySelector('input[name=cf]:checked').value;$('#conflictDlg').close();applyFixes([id]);},
+  undo:()=>{const p=activeRev().parentId;if(!p)return;S.activeRevisionId=p;UI.candidate=[];commit();live('Undone. '+p+' is active again.');},
+  clearCand:()=>{UI.candidate=[];render();},
+  retest:()=>runRetest(),
+  copyTicket:()=>{const f=findings().find(x=>x.id===UI.selected);if(f)copy(ticket(f),'Ticket');},
+  copyPatch:()=>{const f=findings().find(x=>x.id===UI.selected);if(f)copy(patchCss(activeRev().fixIds.length?activeRev().fixIds:[f.fixIds[0]]),'Patch');},
+  download:async()=>{const o=exportOpts().find(x=>x.id===UI.exportFmt);if(!o.ok)return;const [n,d,t]=exportFile(UI.exportFmt);if(await save(n,d,t)){S.exports=S.exports||[];S.exports.push({fmt:UI.exportFmt,file:n,revisionId:S.activeRevisionId,verified:verification().state==='pass',at:Date.now()});if(UI.exportFmt!=='md')S.exported=true;commit();renderExport();}},
+  copyExport:()=>{const [,d]=exportFile(UI.exportFmt);copy(d,'Export');},
+  accept:()=>{const v=verification();if(v.state!=='pass'||S.acceptance)return;S.acceptance={revisionId:S.activeRevisionId,runId:v.run.id,scopeKey:scopeKey(S.scope),at:Date.now()};commit();renderAccept();live('Review accepted and locked.');},
+  pw:a=>{UI.pWidth=+a;renderPresent();}
+};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.tagName==='INPUT')return;const h=handlers[t.dataset.act];if(h){e.preventDefault();h(t.dataset.arg);}});
+document.addEventListener('change',e=>{const t=e.target;const a=t.dataset.act;
+  if(t.id==='pick'){t.value&&handlers.select(t.value);return;}
+  if(t.id==='billMode'){BILL.mode=t.value;saveBill();render();return;}
+  if(t.id==='dropNext'){BILL.dropNext=t.checked;saveBill();return;}
+  if(t.id==='upFile'){takeFile(t.files[0]);t.value='';return;}
+  if(a==='wsample'){Object.assign(UI.wiz,{source:'sample',sample:t.value,locale:null,draft:null,name:'',upErr:''});render();return;}
+  if(a==='wloc'){const W=UI.wiz;W.locale=t.value;W.err='';if(W.source==='sample'&&W.sample.startsWith('survey'))W.sample=VARIANT[t.value];W.name='';render();return;}
+  if(a==='dloc'){draft.locale=t.value;return;}
+  if(a==='setl'){const next=t.checked?[...SETTINGS.locales,t.value]:SETTINGS.locales.filter(x=>x!==t.value);if(!next.length){t.checked=true;UI.setErr='Keep at least one language.';render();return;}UI.setErr='';SETTINGS.locales=next;saveSettings();const acc=myAcc();if(acc){acc.prefs={...(acc.prefs||{}),locales:next};saveAcc(SESSION.user.email,acc);}return;}
+  if(a==='setw'||a==='setr'){const key=a==='setw'?'widths':'rules',val=a==='setw'?+t.value:t.value;const next=t.checked?[...SETTINGS[key],val]:SETTINGS[key].filter(x=>x!==val);if(!next.length){t.checked=true;UI.setErr='Keep at least one '+(a==='setw'?'width':'rule')+'.';render();return;}UI.setErr='';SETTINGS[key]=a==='setw'?next.sort((x,y)=>x-y):next;saveSettings();return;}
+  if(a==='dw'){const w=+t.value;draft.widths=t.checked?[...draft.widths,w]:draft.widths.filter(x=>x!==w);return;}
+  if(a==='dr'){draft.rules=t.checked?[...draft.rules,t.value]:draft.rules.filter(x=>x!==t.value);return;}
+  if(a==='cand'){UI.candidate=t.checked?[...UI.candidate,t.value]:UI.candidate.filter(x=>x!==t.value);if(UI.candidate.length)UI.view='proposed';render();return;}
+  if(a==='manual'){S.manual[t.dataset.arg]=t.value;commit();return;}
+  if(a==='efmt'){UI.exportFmt=t.value;return;}
+  if(a==='release'){S.releaseApproved=t.checked;commit();renderAccept();}});
+document.addEventListener('submit',e=>{const f=AUTH_SUBMIT[e.target.id];if(f){e.preventDefault();f();return;}if(e.target.id==='fBilling'){e.preventDefault();const em=$('#bdEmail').value.trim();if(!EMAIL_RE.test(em)){UI.bdErr='Enter a valid billing email.';return render();}UI.bdErr='';SIM.updateCustomer({name:$('#bdName').value.trim()||BILL.customer.name,email:em,country:$('#bdCountry').value,taxId:$('#bdTax').value.trim()});render();toast('Billing details saved.');}});
+document.addEventListener('dragover',e=>{const z=e.target.closest&&e.target.closest('#dropZone');if(z){e.preventDefault();z.classList.add('over');}else if(e.dataTransfer)e.preventDefault();});
+document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('#dropZone');if(z)z.classList.remove('over');});
+document.addEventListener('drop',e=>{const z=e.target.closest&&e.target.closest('#dropZone');e.preventDefault();if(z&&UI.wiz)takeFile(e.dataTransfer.files[0]);});
+document.addEventListener('input',e=>{{const mp={suPw:'su',rsPw:'rs',pcNew:'pc'}[e.target.id];if(mp){const st=strength(e.target.value);const b=$('#'+mp+'Bar');if(b){b.style.width=st.s*25+'%';b.style.background=st.color;$('#'+mp+'Txt').textContent=st.label+'. '+PW_RULE;}return;}}if(e.target.id==='rq'){UI.rq=e.target.value;const pos=e.target.selectionStart;render();const q=$('#rq');q.focus();q.setSelectionRange(pos,pos);}else if(e.target.id==='wname'&&UI.wiz)UI.wiz.name=e.target.value;});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr[data-act]')){e.preventDefault();handlers[e.target.dataset.act](e.target.dataset.arg);return;}if(e.key==='Escape'&&$('#side').classList.contains('open'))closeMenu();if(e.key==='Escape'&&!$('#invoiceView').hidden)handlers.closeInvoice();if(e.key==='Escape'&&!$('#present').hidden)handlers.closePresent();});
+
+/* ============ SAMPLE WORKSPACE (illustrative records, clearly labelled; not measured) ============ */
+const SAMPLES=[
+ {id:'smp-hi',name:'Ration card renewal',localeLabel:'हिन्दी (Hindi)',workflow:'Renew ration card',state:'Document upload',widths:[360,390,768,1280],key:'blockers',blockers:2,passed:6,total:8,manual:1,fails:{360:2,390:1},owner:'Meera Shah',updated:'2026-12-04T16:20:00'},
+ {id:'smp-mr',name:'Farmer subsidy form',localeLabel:'मराठी (Marathi)',workflow:'Apply for subsidy',state:'Bank details',widths:[360,390,768,1280],key:'needs-retest',blockers:1,passed:7,total:8,manual:1,fails:{360:1},owner:'Meera Shah',updated:'2026-12-04T09:40:00'},
+ {id:'smp-ta',name:'Water meter reading',localeLabel:'தமிழ் (Tamil)',workflow:'Submit meter reading',state:'Confirm reading',widths:[360,390,768],key:'accepted',blockers:0,passed:6,total:6,manual:0,fails:{360:1,390:1},owner:'Ravi Iyer',updated:'2026-12-03T11:05:00'},
+ {id:'smp-bn',name:'Clinic appointment',localeLabel:'বাংলা (Bengali)',workflow:'Book appointment',state:'Choose slot',widths:[360,390],key:'verified',blockers:0,passed:4,total:4,manual:1,fails:{360:1},owner:'Ravi Iyer',updated:'2026-12-02T14:15:00'},
+ {id:'smp-te',name:'Pension status check',localeLabel:'తెలుగు (Telugu)',workflow:'Check pension status',state:'Results',widths:[360,390,768,1280],key:'not-run',blockers:0,passed:0,total:0,manual:1,fails:{},owner:'You',updated:'2026-12-05T08:10:00'}];
+const SAMPLE_ACTIVITY=[
+ {at:'2026-12-04T16:20:00',text:'Meera Shah ran Ration card renewal: 2 blockers at 360px and 390px'},
+ {at:'2026-12-04T09:40:00',text:'Farmer subsidy form: fix applied to copy r1, retest not run yet'},
+ {at:'2026-12-03T11:05:00',text:'Ravi Iyer accepted Water meter reading (r2); invoice paid'},
+ {at:'2026-12-02T14:15:00',text:'Clinic appointment verified at 2 widths; Bengali wording still needs a reviewer'}];
+const SAMPLE_HANDOFFS=[
+ {file:'Water_Meter_Handoff.html',review:'Water meter reading',fmt:'full',revisionId:'r2',verified:true,at:'2026-12-03T11:00:00'},
+ {file:'Clinic_Appointment_Corrected.html',review:'Clinic appointment',fmt:'html',revisionId:'r1',verified:true,at:'2026-12-02T14:20:00'},
+ {file:'Ration_Card_Review.md',review:'Ration card renewal',fmt:'md',revisionId:'r0',verified:false,at:'2026-12-04T16:30:00'}];
+const SAMPLE_ORDERS=[
+ {id:'ord-1042',review:'Water meter reading',state:'Paid',cls:'pass',note:'Verified invoice.paid webhook; invoice ID, amount and currency matched'},
+ {id:'ord-1041',review:'Clinic appointment',state:'Pending',cls:'warn',note:'Invoice open on the Hosted Invoice Page'},
+ {id:'ord-1038',review:'Bus pass renewal',state:'Failed',cls:'fail',note:'Payment failed; invoice still open, order not paid'},
+ {id:'ord-1031',review:'Library card',state:'Canceled',cls:'na',note:'Invoice voided before payment'}];
+const TEAM=[
+ {name:'You',role:'QA analyst',can:'Runs reviews, applies fixes, exports'},
+ {name:'Meera Shah',role:'QA analyst',can:'Runs reviews, applies fixes, exports'},
+ {name:'Ravi Iyer',role:'Product lead',can:'Accepts reviews, approves release'},
+ {name:'Lena Ortiz',role:'Designer',can:'Compares fixes, comments'},
+ {name:'Tomás Varga',role:'Developer',can:'Reads tickets and patches, downloads exports'}];
+const STATUS={'not-run':['Not run','na'],blockers:['Blockers open','fail'],'needs-retest':['Retest needed','warn'],verified:['Verified','pass'],accepted:['Accepted','pass']};
+const stBadge=k=>'<span class="b '+STATUS[k][1]+'">'+STATUS[k][0]+'</span>';
+const SMP='<span class="b na">Sample</span>';
+const when=v=>{const d=new Date(v);return isNaN(d)?'':d.toLocaleDateString(undefined,{day:'numeric',month:'short'})+', '+d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});};
+
+/* settings (review defaults), stored per browser */
+const SET_KEY='releaseqa.settings';
+let SETTINGS={widths:[...WIDTHS],rules:['clip-text','page-overflow'],locales:['gu','ta']};
+try{const s=JSON.parse(localStorage.getItem(SET_KEY)||'null');if(s&&Array.isArray(s.widths)&&s.widths.length&&s.widths.every(w=>WIDTHS.includes(w))&&Array.isArray(s.rules)&&s.rules.length&&s.rules.every(r=>rule(r))){SETTINGS={locales:['gu','ta'],...s};if(!Array.isArray(SETTINGS.locales)||!SETTINGS.locales.length||!SETTINGS.locales.every(l=>LOCALES[l]))SETTINGS.locales=['gu','ta'];}}catch{}
+const saveSettings=()=>{try{localStorage.setItem(SET_KEY,JSON.stringify(SETTINGS));}catch{}};
+
+function statusOf(r){const prev=S;S=r;try{
+  const b=baseline();if(!r.scope||!b)return {key:'not-run',blockers:0,passed:0,total:0,manual:fx().manual.length,fails:{}};
+  const v=verification(),bt=tally(b);const fails={};for(const f of bt.fails)fails[f.w]=(fails[f.w]||0)+1;
+  const key=r.acceptance?'accepted':v.state==='pass'?'verified':v.state==='needs-retest'?'needs-retest':'blockers';
+  const t=v.t||bt;return {key,blockers:v.state==='pass'?0:(v.t?v.t.fails.length:bt.fails.length),passed:t.passed,total:t.total,manual:fx().manual.filter(m=>(r.manual[m.id]||'needs-review')==='needs-review').length,fails};
+ }finally{S=prev;}}
+function allReviews(){return [...Repo.list().map(r=>({id:r.id,real:true,name:r.name,localeLabel:fixtureOf(r).locale.label,workflow:fixtureOf(r).workflow.name,state:fixtureOf(r).states[0].name,widths:r.scope?r.scope.widths:[],owner:'You',updated:r.updatedAt,...statusOf(r)})),...SAMPLES];}
+
+/* ============ ROUTER ============ */
+const PUBLIC=['welcome','signin','signup','check-email','forgot','verify-email','setup-workspace'];
+const ROUTES=['welcome','signin','signup','check-email','forgot','verify-email','setup-workspace','overview','reviews','new-review','review','handoffs','billing','org'];
+const PAGES={overview:'#pg-overview',reviews:'#pg-reviews','new-review':'#pg-new',review:'#ws',handoffs:'#pg-handoffs',billing:'#pg-billing',org:'#pg-org'};
+function currentRoute(){const h=location.hash.slice(1);return ROUTES.includes(h)?h:UI.route||(SESSION?'overview':'welcome');}
+function go(name){UI.route=name;closeMenu();if(location.hash!=='#'+name){try{location.hash=name;}catch{}}render();window.scrollTo(0,0);}
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(ROUTES.includes(h)&&h!==UI.route){UI.route=h;render();}});
+function closeMenu(){$('#side').classList.remove('open');$('#menuBtn').setAttribute('aria-expanded','false');$('.scrim')?.remove();}
+function render(){
+  const k=document.activeElement?.dataset?.k;
+  let r=currentRoute();
+  if(!PUBLIC.includes(r)&&!SESSION){if(!UI.next)UI.next=r;r='signin';}
+  if((r==='signin'||r==='signup')&&SESSION)r='overview';
+  const authR=['signin','signup','check-email','forgot','verify-email','setup-workspace'].includes(r);
+  if(r==='review'&&!S){const l=Repo.last();if(l)S=l;else r='reviews';}
+  UI.route=r;renderBanner();
+  $('#landing').hidden=r!=='welcome';$('#auth').hidden=!authR;$('#app').hidden=r==='welcome'||authR;
+  for(const [name,sel] of Object.entries(PAGES))$(sel).hidden=name!==r;
+  if(r==='welcome')renderLanding();else if(authR)renderAuth(r);else{renderNav();
+    ({overview:renderOverview,reviews:renderReviews,'new-review':renderNew,review:renderWs,handoffs:renderHandoffs,billing:renderBilling,org:renderOrg})[r]();}
+  if(k){const el=document.querySelector('[data-k="'+k+'"]');if(el&&!el.disabled&&el.offsetParent)el.focus();}
+}
+function renderNav(){$('#orgCard').innerHTML='<b>'+esc(SESSION.org.name)+'</b>'+esc(SESSION.user.role)+' · '+(BILL.mode==='simulated'?'Stripe test mode':'Billing setup pending');$('#acct').innerHTML='<b style="color:var(--ink)">'+esc(SESSION.user.name)+'</b><div style="overflow-wrap:anywhere">'+esc(SESSION.user.email)+'</div><div class="row" style="margin-top:6px"><button class="ghost" style="padding:4px 0;min-height:32px" data-act="go" data-arg="welcome">Product site</button><button class="ghost" style="padding:4px 0;min-height:32px" data-act="signOut" data-k="signOut">Sign out</button></div>';const A=allReviews();const r=UI.route;
+  const item=(id,label,extra='',cls='')=>'<button class="'+cls+'" data-act="go" data-arg="'+id+'" data-k="nav-'+id+'"'+(r===id?' aria-current="page"':'')+'><span>'+esc(label)+'</span>'+extra+'</button>';
+  $('#nav').innerHTML=item('overview','Overview')+item('reviews','Reviews','<span class="cnt">'+A.length+'</span>')+(S?item('review',S.name,'','sub'):'')+item('handoffs','Handoffs')+item('billing','Billing')+item('org','Organization');}
+function renderLanding(){frames($('#heroFrames'),[{tag:'Before',html:FIXTURES.survey.html},{tag:'After · Wrap label',html:FIXTURES.clean.html}],360,'.survey-cta');}
+
+/* ============ OVERVIEW ============ */
+function renderOverview(){const A=allReviews();
+  const open=A.filter(r=>r.key!=='accepted'),blockers=A.reduce((n,r)=>n+r.blockers,0),done=A.filter(r=>r.key==='verified'||r.key==='accepted').length,manual=A.reduce((n,r)=>n+r.manual,0);
+  const byW=WIDTHS.map(w=>[w,A.reduce((n,r)=>n+(r.fails[w]||0),0)]);const max=Math.max(1,...byW.map(x=>x[1]));
+  const attention=A.filter(r=>['blockers','needs-retest','not-run'].includes(r.key));
+  const real=Repo.list();const acts=[...real.flatMap(r=>r.runs.map(x=>{const t=tally(x);return {at:x.at,text:'You ran '+x.label.replace(/^Run \d+ · /,'')+' on '+r.name+': '+(t.fails.length?t.fails.length+' failed check'+(t.fails.length>1?'s':''):t.passed+' of '+t.total+' passed'),real:true};})),...SAMPLE_ACTIVITY].sort((a,b)=>new Date(b.at)-new Date(a.at)).slice(0,7);
+  $('#pg-overview').innerHTML='<div class="ph"><div><h1>Overview</h1><p>Release readiness across your multilingual workflows.</p></div><div class="row"><button data-act="go" data-arg="reviews">All reviews</button><button class="pri" data-act="go" data-arg="new-review">Upload HTML</button></div></div>'+
+  '<p class="note">'+SMP+' Rows marked Sample are illustrative. Your uploaded screens and the Gujarati and Tamil samples run live measurements in your browser.</p>'+
+  '<div class="kpis">'+[[open.length,'Open reviews'],[blockers,'Open blockers'],[done,'Verified or accepted'],[manual,'Waiting on human review']].map(([n,l],i)=>'<div class="card kpi"><b'+(i===1&&n?' style="color:var(--fail)"':'')+'>'+n+'</b><span>'+l+'</span></div>').join('')+'</div>'+
+  '<div class="cols"><section class="card"><h2>Needs attention</h2><ul class="alist">'+(attention.length?attention.map(r=>'<li><div><b>'+esc(r.name)+'</b> '+(r.real?'':SMP)+'<div class="sm muted">'+esc(r.localeLabel)+' · '+esc(r.workflow)+'</div></div><div class="row">'+stBadge(r.key)+(r.real?'<button data-act="open" data-arg="'+esc(r.id)+'">Open</button>':'')+'</div></li>').join(''):'<li class="muted">Nothing needs attention.</li>')+'</ul></section>'+
+  '<section class="card"><h2>Where layouts break</h2><p class="sm muted" style="margin:-4px 0 12px">Failed checks in first scans, by viewport width</p><div class="bars">'+byW.map(([w,n])=>'<div class="bar"><span class="mono">'+w+'px</span><span><i style="width:'+(n/max*100)+'%"></i></span><span class="v">'+n+' failed</span></div>').join('')+'</div><p class="sm muted" style="margin:12px 0 0">Most breakage is at phone widths, where translated labels run longest compared with the space available.</p></section></div>'+
+  '<div class="cols"><section class="card"><h2>Recent activity</h2><ul class="alist">'+acts.map(a=>'<li><span>'+esc(a.text)+(a.real?'':' '+SMP)+'</span><span class="sm muted">'+esc(when(a.at))+'</span></li>').join('')+'</ul></section>'+
+  '<section class="card"><h2>Locale coverage</h2><div class="chips">'+A.map(r=>'<div class="chip"><b>'+esc(r.localeLabel)+'</b><span class="muted">'+esc(r.name)+'</span>'+stBadge(r.key)+'</div>').join('')+'</div></section></div>';}
+
+/* ============ REVIEWS ============ */
+function renderReviews(){const A=allReviews();const f=UI.rf||'all',q=(UI.rq||'').toLowerCase();
+  const rows=A.filter(r=>(f==='all'||r.key===f)&&(!q||(r.name+' '+r.localeLabel+' '+r.workflow).toLowerCase().includes(q)));
+  const sel=SAMPLES.find(s=>s.id===UI.rsel);
+  $('#pg-reviews').innerHTML='<div class="ph"><div><h1>Reviews</h1><p>Each review checks one workflow in one locale against a frozen scope.</p></div><button class="pri" data-act="go" data-arg="new-review">Upload HTML</button></div>'+
+  '<div class="filters"><div class="seg" role="group" aria-label="Filter by status">'+[['all','All'],['blockers','Blockers'],['needs-retest','Retest needed'],['verified','Verified'],['accepted','Accepted'],['not-run','Not run']].map(([k,l])=>'<button data-act="rf" data-arg="'+k+'" data-k="rf-'+k+'" aria-pressed="'+(f===k)+'">'+l+' <span class="muted">'+(k==='all'?A.length:A.filter(r=>r.key===k).length)+'</span></button>').join('')+'</div><input class="search" id="rq" type="search" placeholder="Search reviews" aria-label="Search reviews" value="'+esc(UI.rq||'')+'" data-k="rq"></div>'+
+  (sel?'<section class="card" style="margin-bottom:12px;border-color:var(--indigo)"><div class="row" style="justify-content:space-between"><div><b>'+esc(sel.name)+'</b> '+SMP+' '+stBadge(sel.key)+'</div><button class="ghost" data-act="rsel" data-arg="">Close</button></div><dl class="kv" style="margin-top:10px"><dt>Workflow</dt><dd>'+esc(sel.workflow)+' / '+esc(sel.state)+'</dd><dt>Locale</dt><dd>'+esc(sel.localeLabel)+'</dd><dt>Widths</dt><dd>'+sel.widths.join(', ')+'px</dd><dt>Checks</dt><dd>'+(sel.total?sel.passed+' of '+sel.total+' passed':'Not run')+'</dd><dt>Owner</dt><dd>'+esc(sel.owner)+'</dd></dl><p class="sm muted" style="margin:10px 0 0">This is an illustrative record with no screen behind it. Open the Gujarati Asset Survey to see live measurement, fixes and retests.</p><div class="row" style="margin-top:8px"><button data-act="startSample">Open the live Gujarati sample</button></div></section>':'')+
+  '<section class="card" style="padding:4px 16px"><div class="tbl" style="margin:0"><table class="stack"><thead><tr><th>Review</th><th>Locale</th><th>Widths</th><th>Status</th><th>Checks</th><th>Human review</th><th>Updated</th><th>Owner</th></tr></thead><tbody>'+
+  (rows.length?rows.map(r=>'<tr class="click'+(r.id===UI.rsel?' sel':'')+'" data-act="'+(r.real?'open':'rsel')+'" data-arg="'+esc(r.id)+'" tabindex="0"><td data-l="Review"><b>'+esc(r.name)+'</b> '+(r.real?'<span class="b ind">Live</span>':SMP)+'<div class="sm muted">'+esc(r.workflow)+' / '+esc(r.state)+'</div></td><td data-l="Locale">'+esc(r.localeLabel)+'</td><td data-l="Widths" class="num">'+(r.widths.length?r.widths.length+' widths':'—')+'</td><td data-l="Status">'+stBadge(r.key)+'</td><td data-l="Checks" class="num">'+(r.total?r.passed+' / '+r.total:'—')+'</td><td data-l="Human review">'+(r.manual?'<span class="b warn">'+r.manual+' open</span>':'<span class="b pass">Done</span>')+'</td><td data-l="Updated" class="num">'+esc(when(r.updated))+'</td><td data-l="Owner">'+esc(r.owner)+'</td></tr>').join(''):'<tr><td colspan="8" class="muted" style="padding:20px 6px">No reviews match. Clear the filter or search.</td></tr>')+
+  '</tbody></table></div></section>';}
+
+/* ============ NEW REVIEW WIZARD ============ */
+function renderNew(){if(!UI.wiz)UI.wiz={step:1,source:'upload',sample:'survey',upload:null,locale:null,name:'',draft:null};const W=UI.wiz;
+  const up=W.source==='upload'?W.upload:null;
+  const fxKey=W.source==='upload'?null:W.sample;const F=fxKey?FIXTURES[fxKey]:null;
+  if(W.source==='sample')W.locale=F.locale.code;else if(up&&!W.locale)W.locale=up.detected;
+  if(!W.draft)W.draft={stateId:F?F.states[0].id:'st-upload',locale:W.locale||'gu',widths:[...SETTINGS.widths],rules:[...SETTINGS.rules]};W.draft.locale=W.locale||'gu';draft=W.draft;
+  const steps=['Upload HTML','Language','Widths & rules','Confirm & run'];
+  const help='<span class="help"><button type="button" class="helpbtn" aria-label="Upload help" aria-describedby="upTip">?</button><span class="tip" role="tooltip" id="upTip">Upload one translated screen as a single <b>.html</b> file, up to 1 MB. Scripts, event handlers, embedded frames and external links are removed, and the page renders in a sandbox with scripts turned off. Images or CSS stored in separate files won’t load, so inline them. Only Gujarati and Tamil pages can be checked for now.</span></span>';
+  let body='';
+  if(W.step===1){
+    body='<div class="row" style="gap:6px"><h2 style="font-size:18px;margin:0">Upload your HTML screen</h2>'+help+'</div><p class="sm muted" style="margin:6px 0 14px">Start with the translated screen you want checked.</p>'+
+    (W.source==='upload'&&up?'<div class="card" style="display:grid;gap:10px;border-color:var(--pass)"><div class="row" style="justify-content:space-between"><div><b>'+esc(up.fileName)+'</b> <span class="sm muted">'+(up.size/1024).toFixed(1)+' KB</span>'+(up.title?'<div class="sm muted">Page title: '+esc(up.title)+'</div>':'')+'</div>'+badge('pass','Ready to check')+'</div>'+
+      '<dl class="kv"><dt>Language found</dt><dd>'+(up.detected?esc(LOCALES[up.detected].label):'<span class="err">No Gujarati or Tamil text found</span>')+' <span class="sm muted">('+up.counts.gu+' Gujarati, '+up.counts.ta+' Tamil characters'+(up.lang?', lang="'+esc(up.lang)+'"':'')+')</span></dd><dt>Removed</dt><dd>'+[['scripts',up.report.scripts],['event handlers',up.report.handlers],['frames or embeds',up.report.frames],['external resources',up.report.external]].map(([l,n])=>n+' '+l).join(' · ')+'</dd>'+(up.quote?'<dt>Text sample</dt><dd class="gu">'+esc(up.quote)+'</dd>':'')+'</dl>'+
+      '<div class="frames" id="upPreview" style="min-height:220px;max-height:300px"></div><div class="row"><label class="btnlike" for="upFile">Replace file</label><button class="ghost" data-act="upClear">Remove</button></div></div>'
+    :'<label class="drop'+(W.drag?' over':'')+'" for="upFile" id="dropZone"><span class="drop-ico" aria-hidden="true">⇪</span><b>Drop an HTML file here, or browse</b><span class="sm muted">.html or .htm · up to 1 MB · Gujarati or Tamil</span></label>')+
+    '<input type="file" id="upFile" accept=".html,.htm,text/html" class="sr">'+(W.upErr?'<p class="formerr" role="alert" style="margin:10px 0 0">'+esc(W.upErr)+'</p>':'')+
+    '<details style="margin-top:16px"'+(W.source==='sample'?' open':'')+'><summary style="cursor:pointer;font-weight:600">No file handy? Use a sample screen</summary><div class="radios" style="margin-top:8px">'+[['survey','Asset Survey · Gujarati'],['survey_ta','Asset Survey · Tamil'],['clean','Asset Survey · Gujarati, patched build (test)'],['nofix','Asset Survey · Gujarati, with an unfixable block (test)']].map(([k,t])=>'<label><input type="radio" name="wfx" data-act="wsample" value="'+k+'"'+(W.source==='sample'&&W.sample===k?' checked':'')+'> '+esc(t)+'</label>').join('')+'</div></details>'+
+    '<p class="sm muted" style="margin:14px 0 0">Coming later: authorized staging URLs (isolated worker), ZIP imports, signed-in flows captured locally.</p>';}
+  if(W.step===2){const det=up?up.detected:null;
+    body='<h2 style="font-size:18px">Which language is this screen in?</h2><p class="sm muted">Regional language checks are enabled for Gujarati and Tamil. '+(up?(det?'We found '+esc(LOCALES[det].name)+' text in your file.':'We couldn’t find Gujarati or Tamil text in this file.'):'Set by the sample you picked.')+'</p><div class="pills" role="radiogroup" aria-label="Language">'+
+    ENABLED_LOCALES.map(c=>{const l=LOCALES[c];const off=W.source==='sample'&&!(W.sample.startsWith('survey'))&&c!=='gu';const none=up&&!up.counts[c];return '<label class="pill"'+(off?' style="opacity:.55"':'')+'><input type="radio" name="wloc" data-act="wloc" value="'+c+'"'+(W.locale===c?' checked':'')+(off?' disabled':'')+'> '+esc(l.label)+(up&&det===c?' <span class="b pass">Detected</span>':'')+(none?' <span class="b na">Not found in file</span>':'')+'</label>';}).join('')+
+    SOON_LOCALES.map(([c,l])=>'<label class="pill" style="opacity:.5"><input type="radio" disabled> '+esc(l)+' <span class="b na">Coming soon</span></label>').join('')+'</div>'+(W.err?'<p class="formerr" role="alert" style="margin:12px 0 0">'+esc(W.err)+'</p>':'')+
+    '<p class="sm muted" style="margin:12px 0 0">Release QA checks your translated screen. It doesn’t translate anything. Wording always goes to a fluent reviewer.</p>';}
+  if(W.step===3)body='<h2 style="font-size:18px">Widths and rules</h2><div class="dlg" style="padding:0;margin-top:10px"><fieldset><legend>Preset</legend><div class="row"><button data-act="preset" data-arg="mobile">Mobile readability</button><button data-act="preset" data-arg="all">All widths, all available rules</button></div></fieldset><fieldset><legend>Widths</legend><div class="pills">'+WIDTHS.map(w=>'<label class="pill"><input type="checkbox" data-act="dw" value="'+w+'"'+(draft.widths.includes(w)?' checked':'')+'> '+w+'px</label>').join('')+'</div></fieldset><fieldset><legend>Rules</legend>'+RULES.map(r=>'<label class="opt'+(r.available?'':' off')+'"><input type="checkbox" data-act="dr" value="'+r.id+'"'+(draft.rules.includes(r.id)?' checked':'')+'><div><b>'+esc(r.name)+'</b> '+(r.available?'':'<span class="b na">Unavailable in this demo</span>')+'<div class="sm muted">'+esc(r.desc)+'</div></div></label>').join('')+'<div class="sm muted">'+esc(LOCALES[W.locale||'gu'].name)+' grammar is always added as a human review item. It doesn’t affect the layout score.</div></fieldset></div>'+(W.err?'<p class="err" role="alert">'+esc(W.err)+'</p>':'');
+  if(W.step===4){const avail=draft.rules.filter(id=>rule(id).available).length;const def=up?(up.title||up.fileName.replace(/\.html?$/i,'')):F.name;
+    body='<h2 style="font-size:18px">Confirm and run</h2><label class="sm" for="wname"><b>Review name</b></label><input id="wname" class="search" style="width:100%;margin:6px 0 14px" value="'+esc(W.name||def)+'" data-k="wname"><dl class="kv"><dt>Screen</dt><dd>'+(up?esc(up.fileName)+' (uploaded, cleaned)':'Bundled sample · '+esc(F.revision))+'</dd><dt>Language</dt><dd>'+esc(LOCALES[W.locale].label)+'</dd><dt>Widths</dt><dd>'+draft.widths.slice().sort((a,b)=>a-b).join(', ')+'px</dd><dt>Rules</dt><dd>'+draft.rules.map(id=>esc(rule(id).name)+(rule(id).available?'':' (unavailable)')).join(', ')+'</dd><dt>Checks</dt><dd>'+draft.widths.length*avail+' objective checks, plus 1 human review</dd><dt>Rule version</dt><dd>'+RULE_VERSION+'</dd></dl><p class="sm muted">Running freezes this scope. Changing it later means a new run, and earlier results stay labelled in the history. The original file is never changed: fixes go on copies.</p>';}
+  $('#pg-new').innerHTML='<div class="ph"><div><h1>New review</h1><p>Upload a screen, choose what to check, then run.</p></div><button class="ghost" data-act="go" data-arg="reviews">Cancel</button></div><div class="wiz"><ol class="wsteps">'+steps.map((s,i)=>'<li class="'+(i+1===W.step?'now':i+1<W.step?'done':'')+'">'+(i+1<W.step?'✓ ':'')+s+'</li>').join('')+'</ol><section class="card">'+body+
+  '<div class="row" style="justify-content:space-between;margin-top:18px;border-top:1px solid var(--line);padding-top:14px"><button data-act="wback"'+(W.step===1?' disabled':'')+'>Back</button>'+(W.step<4?'<button class="pri" data-act="wnext" data-k="wnext"'+(W.step===1&&!(up||W.source==='sample')?' disabled':'')+'>Continue</button>':'<button class="pri" data-act="wrun" data-k="wrun">Run review</button>')+'</div></section></div>';
+  if(W.step===1&&up)frames($('#upPreview'),[{tag:'Uploaded · cleaned',html:up.html}],360,'');}
+async function takeFile(file){const W=UI.wiz;W.upErr='';W.drag=false;const r=await readUpload(file);
+  if(r.error){W.upErr=r.error;render();live(r.error);return;}
+  W.source='upload';W.upload=r;W.locale=r.detected;W.name='';W.draft=null;render();live('Uploaded '+r.fileName+'. '+(r.detected?LOCALES[r.detected].name+' detected.':'No Gujarati or Tamil text found.'));}
+
+/* ============ HANDOFFS ============ */
+function renderHandoffs(){const real=Repo.list().flatMap(r=>(r.exports||[]).map(e=>({...e,review:r.name,rid:r.id,real:true})));
+  const rows=[...real,...SAMPLE_HANDOFFS].sort((a,b)=>new Date(b.at)-new Date(a.at));const FMT={md:'Review instructions (Markdown)',html:'Corrected HTML',full:'Full handoff'};
+  $('#pg-handoffs').innerHTML='<div class="ph"><div><h1>Handoffs</h1><p>Everything exported from your reviews.</p></div></div><p class="note">'+SMP+' Sample rows are illustrative. Files you export from the Gujarati review show up here as Live.</p>'+
+  '<section class="card" style="padding:4px 16px"><div class="tbl" style="margin:0"><table class="stack"><thead><tr><th>File</th><th>Review</th><th>Format</th><th>Revision</th><th>Verification</th><th>Exported</th><th></th></tr></thead><tbody>'+
+  rows.map(h=>'<tr><td data-l="File"><code>'+esc(h.file)+'</code> '+(h.real?'<span class="b ind">Live</span>':SMP)+'</td><td data-l="Review">'+esc(h.review)+'</td><td data-l="Format">'+FMT[h.fmt]+'</td><td data-l="Revision" class="num">'+esc(h.revisionId)+'</td><td data-l="Verification">'+(h.verified?badge('pass','Passed retest'):badge('warn','Not verified'))+'</td><td data-l="Exported" class="num">'+esc(when(h.at))+'</td><td data-l="">'+(h.real?'<button data-act="open" data-arg="'+esc(h.rid)+'">Open review</button>':'')+'</td></tr>').join('')+'</tbody></table></div></section>'+
+  '<div class="cols3">'+[['Review instructions','Available after any completed scan. Includes scope, findings, measurements, manual reviews and verification status.'],['Corrected HTML','A standalone static file of the corrected screen. Unlocks only after a passing retest of the active revision and scope.'],['Full handoff','The review, patch, before-and-after evidence and a static preview, all in one HTML file. Same unlock rule.']].map(([t,d])=>'<section class="card"><h2>'+t+'</h2><p class="sm muted" style="margin:0">'+d+'</p></section>').join('')+'</div>';}
+
+/* ============ ORGANIZATION ============ */
+function renderOrg(){const n=Repo.list().length;
+  $('#pg-org').innerHTML='<div class="ph"><div><h1>Organization</h1><p>Your account, team, review defaults, integrations and data.</p></div></div>'+accountCard()+
+  '<div class="cols"><section class="card" style="padding:16px 16px 4px"><h2>Team '+SMP+'</h2><div class="tbl" style="margin:0"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Can</th></tr></thead><tbody>'+teamRows().map(t=>'<tr><td data-l="Name"><b>'+esc(t.name)+'</b></td><td data-l="Role">'+esc(t.role)+'</td><td data-l="Can" class="sm">'+esc(t.can)+'</td></tr>').join('')+'</tbody></table></div></section>'+
+  '<section class="card"><h2>Review defaults</h2><p class="sm muted" style="margin:-4px 0 10px">Used for new reviews and the quick sample. Saved in this browser.</p><b class="sm">Widths</b><div class="pills" style="margin:6px 0 12px">'+WIDTHS.map(w=>'<label class="pill"><input type="checkbox" data-act="setw" value="'+w+'"'+(SETTINGS.widths.includes(w)?' checked':'')+'> '+w+'px</label>').join('')+'</div><b class="sm">Languages to check</b><div class="pills" style="margin:6px 0 12px">'+Object.values(LOCALES).map(l=>'<label class="pill"><input type="checkbox" data-act="setl" value="'+l.code+'"'+(SETTINGS.locales.includes(l.code)?' checked':'')+'> '+esc(l.label)+'</label>').join('')+'</div><b class="sm">Rules</b><div class="radios" style="margin-top:6px">'+RULES.map(r=>'<label><input type="checkbox" data-act="setr" value="'+r.id+'"'+(SETTINGS.rules.includes(r.id)?' checked':'')+'> '+esc(r.name)+(r.available?'':' <span class="b na">Unavailable</span>')+'</label>').join('')+'</div><p class="sm muted" style="margin:10px 0 0">Rule set '+RULE_VERSION+'. Changing the rule version clears the current verification for every review.</p>'+(UI.setErr?'<p class="err sm">'+esc(UI.setErr)+'</p>':'')+'</section></div>'+
+  '<div class="cols"><section class="card"><h2>Integrations</h2>'+[['Stripe (test mode)','Hosted Invoice Page and verified webhooks','warn','Setup pending'],['Supabase Postgres','Shared reviews and durable orders. Browser storage is used for now','na','Not connected'],['Vercel','Hosting with server-only secrets','na','Not deployed from here'],['MCP','Run reviews from other tools','na','Planned'],['External AI','Off. Sending private copy needs explicit consent for each review','na','Off']].map(([t,d,c,s])=>'<div class="toggle"><div><b>'+t+'</b><div class="sm muted">'+d+'</div></div><span class="b '+c+'">'+s+'</span></div>').join('')+'</section>'+
+  '<section class="card"><h2>Data and storage</h2><p class="sm" style="margin:0 0 10px">'+n+' review'+(n===1?'':'s')+' saved in this browser. Records are versioned and checked on read, and unreadable records are set aside. '+(Repo.denied?badge('warn','Storage blocked'):badge('pass','Storage available'))+'</p><p class="sm muted">Private customer captures will only be stored once their retention and access rules exist.</p><button data-act="clearAll" data-k="clearAll"'+(n?'':' disabled')+'>'+(UI.confirmClear?'Click again to delete '+n+' saved review'+(n===1?'':'s'):'Delete all saved reviews')+'</button>'+
+  '<details style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">Developer test states</summary><p class="sm muted">Run the same screens with other data and failure cases.</p><div class="row"><button data-act="startClean">Clean sample (no layout failures)</button><button data-act="startNofix">Sample with a finding that has no automated fix</button><button data-act="failNext" data-k="failNext">'+(UI.failNext?'Next scan will fail ✓':'Make the next scan fail')+'</button><button data-act="corrupt">Write invalid saved data</button></div></details></section></div>';}
+
+function quick(key){S=newReview(key);UI.candidate=[];UI.selected=null;UI.width=null;UI.view='original';commit();go('review');openScope();}
+/* ============ HTML INTAKE (client-side, static only) ============
+   One self-contained .html file, up to 1 MB. Scripts, event handlers, frames and external
+   resources are removed; the result renders in a sandbox with scripts disabled. */
+const MAX_UPLOAD=1048576;
+const ENABLED_LOCALES=['gu','ta'];
+const SOON_LOCALES=[['hi','हिन्दी (Hindi)'],['mr','मराठी (Marathi)'],['bn','বাংলা (Bengali)'],['te','తెలుగు (Telugu)']];
+const EXT_RE=/^\s*(?:https?:)?\/\//i,JS_RE=/^\s*(?:javascript|vbscript|data:text\/html)/i;
+function sanitizeHtml(src){
+  const doc=new DOMParser().parseFromString(src,'text/html');const rep={scripts:0,handlers:0,frames:0,external:0};
+  doc.querySelectorAll('script,noscript').forEach(e=>{rep.scripts++;e.remove();});
+  doc.querySelectorAll('iframe,frame,frameset,object,embed,applet,portal').forEach(e=>{rep.frames++;e.remove();});
+  doc.querySelectorAll('base,meta[http-equiv]').forEach(e=>e.remove());
+  doc.querySelectorAll('link').forEach(e=>{const h=e.getAttribute('href')||'';if(EXT_RE.test(h)||/import|preload|prefetch|preconnect|dns-prefetch/i.test(e.rel)){rep.external++;e.remove();}});
+  for(const el of doc.querySelectorAll('*')){
+    for(const a of [...el.attributes]){const n=a.name.toLowerCase(),v=a.value;
+      if(n.startsWith('on')){el.removeAttribute(a.name);rep.handlers++;continue;}
+      if(['src','href','srcset','poster','action','formaction','xlink:href','background','data'].includes(n)&&(EXT_RE.test(v)||JS_RE.test(v)||(n==='srcset'&&/(?:https?:)?\/\//i.test(v)))){el.removeAttribute(a.name);rep.external++;continue;}
+      if(n==='style'&&/url\(\s*['"]?\s*(?:https?:)?\/\//i.test(v)){el.setAttribute('style',v.replace(/url\(\s*['"]?\s*(?:https?:)?\/\/[^)]*\)/gi,'none'));rep.external++;}}}
+  doc.querySelectorAll('style').forEach(s=>{const before=s.textContent;let t=before.replace(/@import[^;]*;/gi,m=>{rep.external++;return '';});t=t.replace(/url\(\s*['"]?\s*(?:https?:)?\/\/[^)]*\)/gi,()=>{rep.external++;return 'none';});if(t!==before)s.textContent=t;});
+  if(!doc.querySelector('meta[charset]')){const m=doc.createElement('meta');m.setAttribute('charset','utf-8');doc.head.prepend(m);}
+  const text=(doc.body?.textContent||'').replace(/\s+/g,' ').trim();
+  const gu=(text.match(/[઀-૿]/g)||[]).length,ta=(text.match(/[஀-௿]/g)||[]).length;
+  const lang=(doc.documentElement.getAttribute('lang')||'').toLowerCase();
+  const detected=lang.startsWith('gu')&&gu?'gu':lang.startsWith('ta')&&ta?'ta':gu>=ta&&gu>=6?'gu':ta>=6?'ta':null;
+  const re=detected==='ta'?/[஀-௿]/:/[઀-૿]/;let quote='';
+  const walker=doc.createTreeWalker(doc.body||doc.documentElement,NodeFilter.SHOW_TEXT);let n;
+  while((n=walker.nextNode())){const s=n.textContent.replace(/\s+/g,' ').trim();if(re.test(s)&&s.length>quote.length)quote=s;}
+  return {html:'<!doctype html>\n'+doc.documentElement.outerHTML,report:rep,counts:{gu,ta},lang,detected,quote:quote.slice(0,120),title:(doc.title||'').trim().slice(0,80),textLength:text.length};}
+async function readUpload(file){
+  if(!file)return {error:'No file selected.'};
+  if(!/\.html?$/i.test(file.name))return {error:'Only .html or .htm files can be uploaded. Export your screen as a single HTML file.'};
+  if(file.size===0)return {error:'This file is empty.'};
+  if(file.size>MAX_UPLOAD)return {error:'This file is '+(file.size/1048576).toFixed(1)+' MB. The limit is 1 MB for now.'};
+  let text;try{text=await file.text();}catch{return {error:'The file couldn’t be read. Try again.'};}
+  if(!/<\s*(html|body|div|main|section|p|button|h1)/i.test(text))return {error:'This doesn’t look like an HTML page.'};
+  let s;try{s=sanitizeHtml(text);}catch{return {error:'This HTML couldn’t be parsed.'};}
+  if(!s.textLength)return {error:'This page has no visible text to check.'};
+  return {fileName:file.name,size:file.size,...s};}
+
+/* Uploaded screens travel through the same fixture contract as the bundled samples. */
+function fixtureOf(r){if(r.fixtureKey!=='upload')return FIXTURES[r.fixtureKey];const U=r.upload,L=LOCALES[U.locale]||LOCALES.gu;
+  return {key:'upload',family:'upload',name:U.title||U.fileName,revision:'upload-'+hash(U.html).slice(0,6),html:U.html,
+    workflow:{id:'wf-upload',name:'Uploaded screen'},states:[{id:'st-upload',name:U.fileName}],locale:L,
+    recipes:r.genRecipes||{},fixes:r.genFixes||[],
+    manual:[{id:'mr-grammar',title:L.name+' grammar and tone',detail:'Check that the '+L.name+' copy on this screen reads naturally. Layout rules can’t judge wording, so a fluent reviewer has to approve it.',quote:U.quote||'No '+L.name+' text sample found'}]};}
+
+/* Generic patch generator: builds fix options from measured findings. */
+function fixesFor(ruleId,sel){const h=hash(sel);
+  if(ruleId==='clip-text')return [
+    {id:'gx-wrap-'+h,title:'Let the text wrap',recommended:true,css:sel+' { white-space:normal; overflow-wrap:anywhere; overflow:visible; height:auto; max-width:100%; }',
+     writes:[[sel,'white-space'],[sel,'overflow'],[sel,'height']],effect:'Keeps the element’s width. The text wraps onto more lines, and long words can break.',tradeoff:'The element gets taller. Check the layout around it.',widths:'All widths'},
+    {id:'gx-grow-'+h,title:'Let the element grow',recommended:false,css:sel+' { width:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; overflow:visible; height:auto; }',
+     writes:[[sel,'width'],[sel,'white-space'],[sel,'overflow']],effect:'Removes any fixed width, so the element sizes to its text up to the container width.',tradeoff:'Changes the element’s width and can shift alignment.',widths:'All widths'}];
+  if(ruleId==='page-overflow'&&sel!=='html')return [
+    {id:'gx-fit-'+h,title:'Fit to the screen',recommended:true,css:sel+' { max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }',
+     writes:[[sel,'max-width'],[sel,'overflow-wrap']],effect:'Caps the element at the screen width, and long text breaks onto new lines.',tradeoff:'Long codes or URLs may break mid-word.',widths:'All widths'},
+    {id:'gx-scroll-'+h,title:'Scroll inside the block',recommended:false,css:sel+' { max-width:100%; box-sizing:border-box; overflow-x:auto; }',
+     writes:[[sel,'max-width'],[sel,'overflow-x']],effect:'Keeps the content on one line, and only this block scrolls sideways.',tradeoff:'People have to scroll the block to read all of it.',widths:'All widths'}];
+  return [];}
+function genUploadFixes(){const b=baseline();if(!b)return;const fixes=[...(S.genFixes||[])],rec={...(S.genRecipes||{})};const L=fixtureOf(S).locale;
+  for(const w of b.scope.widths)for(const id of b.scope.rules){const x=b.results[w][id];if(x.status!=='fail')continue;
+    for(const it of x.items){const k=id+'|'+it.selector;const fx2=fixesFor(id,it.selector);for(const f of fx2)if(!fixes.some(g=>g.id===f.id))fixes.push(f);
+      const ws=b.scope.widths.filter(v=>b.results[v][id].items.some(i=>i.selector===it.selector));
+      rec[k]={severity:rule(id).severity,title:(id==='clip-text'?L.name+' text is cut off in ':'Sideways scrolling caused by ')+it.selector,
+        answer:id==='clip-text'?'At '+ws.join(', ')+'px the text in '+it.selector+' is wider than its box, so part of the '+L.name+' copy is hidden.':'At '+ws.join(', ')+'px the page scrolls sideways because '+it.selector+' is wider than the screen.',
+        cause:id==='clip-text'?'The element hides overflow (overflow:hidden or clip), and its text needs more width than it has. Look for a fixed width, white-space:nowrap or a fixed height.':'The element is wider than the viewport. Look for a fixed width, a long unbroken word, or a table or image without max-width.',
+        fixIds:fx2.map(f=>f.id),manual:fx2.length?null:'No automated fix for this element. Remove the fixed width or allow wrapping, then retest.'};}}
+  S.genFixes=fixes;S.genRecipes=rec;}
+
+/* ============ AUTH (demo accounts in this browser; mirrors a real auth provider's flows) ============
+   Passwords are never stored. Each account keeps a random salt and a PBKDF2-SHA256 hash (120,000 rounds,
+   via Web Crypto). In production this moves to the auth provider (Supabase Auth hashes with bcrypt). */
+const SESSION_KEY='releaseqa.session',ACC_KEY='releaseqa.accounts';
+const DEMO={email:'qa.demo@northwind.example',name:'Demo Analyst',org:'Northwind Delivery',role:'QA analyst',pw:'demo-password-1'};
+const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ITER=120000;
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const randHex=n=>{try{const a=new Uint8Array(n);crypto.getRandomValues(a);return hex(a.buffer);}catch{return Array.from({length:n*2},()=>Math.floor(Math.random()*16).toString(16)).join('');}};
+const legacyHash=(email,pw)=>hash('rqa:'+email.toLowerCase()+':'+pw)+hash(pw+':'+email.length);
+async function kdf(pw,salt,algo){
+  if(algo==='pbkdf2-sha256'){const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:ITER,hash:'SHA-256'},key,256));}
+  return legacyHash(salt,pw);}
+const canPbkdf2=()=>!!(window.crypto&&crypto.subtle&&window.isSecureContext!==false);
+async function makeCred(pw){const salt=randHex(16);const algo=canPbkdf2()?'pbkdf2-sha256':'fallback-hash';let h;
+  try{h=await kdf(pw,salt,algo);}catch{return {salt,algo:'fallback-hash',hash:legacyHash(salt,pw),iter:0,changed:Date.now()};}
+  return {salt,algo,hash:h,iter:algo==='pbkdf2-sha256'?ITER:0,changed:Date.now()};}
+const sameStr=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;};
+async function verifyCred(acc,email,pw){
+  if(acc.cred){try{return sameStr(await kdf(pw,acc.cred.salt,acc.cred.algo),acc.cred.hash);}catch{return false;}}
+  if(acc.pw&&acc.pw===legacyHash(email,pw)){acc.cred=await makeCred(pw);delete acc.pw;const all=readAcc();all[email]=acc;writeAcc(all);return true;}
+  return false;}
+const readAcc=()=>{try{const a=JSON.parse(localStorage.getItem(ACC_KEY)||'{}');return a&&typeof a==='object'?a:{};}catch{return {};}};
+const writeAcc=a=>{try{localStorage.setItem(ACC_KEY,JSON.stringify(a));return true;}catch{return false;}};
+const saveAcc=(email,acc)=>{const all=readAcc();all[email]=acc;return writeAcc(all);};
+const myAcc=()=>SESSION?readAcc()[SESSION.user.email]:null;
+function loadSession(){for(const st of [localStorage,sessionStorage]){try{const s=JSON.parse(st.getItem(SESSION_KEY)||'null');if(s&&s.v===1&&s.user&&typeof s.user.email==='string'&&s.org&&typeof s.org.name==='string')return s;}catch{}}return null;}
+let SESSION=null;
+function scopeStorage(){const tag=SESSION?hash(SESSION.user.email.toLowerCase()):'anon';KEY='releaseqa.reviews.'+tag;BKEY='releaseqa.billing.'+tag;BILL=loadBill();}
+function signIn(acc,email,method,remember=true){SESSION={v:1,user:{name:acc.name,email,role:acc.role},org:{id:'org_'+hash(acc.org),name:acc.org},method,at:Date.now()};
+  try{localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);(remember?localStorage:sessionStorage).setItem(SESSION_KEY,JSON.stringify(SESSION));}catch{}
+  if(acc.prefs){if(acc.prefs.locales?.length)SETTINGS.locales=acc.prefs.locales.filter(l=>LOCALES[l]);if(acc.prefs.widths?.length)SETTINGS.widths=acc.prefs.widths;saveSettings();}
+  acc.lastLogin=Date.now();saveAcc(email,acc);
+  scopeStorage();S=Repo.last();if(!BILL.customer)SIM.createCustomer();
+  UI.auth={};UI.wiz=null;const next=UI.next;UI.next=null;
+  if(next==='sample')quick('survey');else if(next==='sample-ta')quick('survey_ta');else go(next&&!PUBLIC.includes(next)?next:(Repo.list().length?'overview':'new-review'));
+  live('Signed in as '+acc.name);}
+function signOut(){SESSION=null;try{localStorage.removeItem(SESSION_KEY);sessionStorage.removeItem(SESSION_KEY);}catch{}S=null;scopeStorage();UI.auth={};go('signin');toast('Signed out.');}
+const strength=pw=>{const s=(pw.length>=10)+(/[a-z]/.test(pw)&&/[A-Z]/.test(pw))+/\d/.test(pw)+/[^A-Za-z0-9]/.test(pw);return {s,label:['Too weak','Weak','Fair','Good','Strong'][s],color:['var(--fail)','var(--fail)','var(--warn)','var(--pass)','var(--pass)'][s]};};
+const pwOk=pw=>pw.length>=10&&strength(pw).s>=2;
+const PW_RULE='Use at least 10 characters with a mix of letters, numbers or symbols.';
+const fld=(id,label,type,val,err,extra='')=>'<div class="field"><label for="'+id+'">'+label+'</label>'+(type==='password'?'<div class="pw"><input id="'+id+'" type="'+(UI.auth.show?'text':'password')+'" '+extra+(err?' aria-invalid="true" aria-describedby="'+id+'-e"':'')+'><button type="button" data-act="togglePw" aria-label="'+(UI.auth.show?'Hide':'Show')+' password">'+(UI.auth.show?'Hide':'Show')+'</button></div>':'<input id="'+id+'" type="'+type+'" value="'+esc(val||'')+'" '+extra+(err?' aria-invalid="true" aria-describedby="'+id+'-e"':'')+'>')+(err?'<span class="ferr" id="'+id+'-e">'+esc(err)+'</span>':'')+'</div>';
+const meter=(id,pw)=>{const st=strength(pw||'');return '<div class="meter" aria-hidden="true"><i id="'+id+'Bar" style="width:'+(st.s*25)+'%;background:'+st.color+'"></i></div><span class="sm muted" id="'+id+'Txt">'+(pw?st.label+'. ':'')+PW_RULE+'</span>';};
+const SU_STEPS=['Your details','Verify email','Set up workspace','Sign in'];
+const suSteps=n=>'<ol class="wsteps" style="grid-auto-flow:column;overflow-x:auto" aria-label="Account setup progress">'+SU_STEPS.map((s,i)=>'<li class="'+(i+1===n?'now':i+1<n?'done':'')+'" style="flex:none;padding:6px 10px;font-size:13px">'+(i+1<n?'✓ ':'')+s+'</li>').join('')+'</ol>';
+function renderAuth(r){const A=UI.auth||(UI.auth={});const E=A.err||{};
+  frames($('#authFrames'),[{tag:'Gujarati · before',html:FIXTURES.survey.html},{tag:'Tamil · before',html:FIXTURES.survey_ta.html}],360,'.survey-cta');
+  $('#authAlt').innerHTML=r==='signup'?'Have an account? <button class="ghost" data-act="go" data-arg="signin">Sign in</button>':r==='signin'?'New to Release QA? <button class="ghost" data-act="go" data-arg="signup">Create account</button>':'<button class="ghost" data-act="go" data-arg="signin">Back to sign in</button>';
+  const locked=A.lock&&A.lock>Date.now();let h='';const pend=A.pending?readAcc()[A.pending]:null;
+  if(r==='signin')h=(A.fromSignup?suSteps(4):'')+'<h1>Sign in</h1><p>'+(A.fromSignup?'Your account is ready. Sign in with the password you just created.':'Welcome back. Pick up your reviews where you left them.')+'</p>'+(UI.next&&!['overview'].includes(UI.next)?'<div class="demo-note">Sign in to continue to '+esc(UI.next.startsWith('sample')?'the sample review':UI.next.replace('-',' '))+'.</div>':'')+
+    (A.fromSignup?'':'<button class="pri wide" data-act="demoLogin" data-k="demoLogin">Continue with the demo account</button><div class="or">or sign in with email</div>')+
+    (A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+(A.unverified?' <button class="ghost" data-act="resumeVerify">Verify now</button>':'')+'</div>':'')+(A.ok?'<div class="formok" role="status">'+esc(A.ok)+'</div>':'')+
+    '<form id="fSignin" novalidate>'+fld('siEmail','Work email','email',A.email,E.email,'autocomplete="username" required')+fld('siPw','Password','password','',E.pw,'autocomplete="current-password" required')+
+    '<div class="row" style="justify-content:space-between"><label class="row sm"><input type="checkbox" id="siRemember" checked style="width:18px;height:18px;accent-color:var(--indigo)"> Keep me signed in</label><button type="button" class="ghost" data-act="go" data-arg="forgot">Forgot password?</button></div>'+
+    '<button class="pri wide" type="submit" data-k="siSubmit"'+(locked||A.busy?' disabled':'')+'>'+(A.busy?'Checking password…':'Sign in')+'</button></form>'+
+    (A.fromSignup?'':'<div class="row"><button class="wide" data-act="magic" style="flex:1">Email me a sign-in link</button><button data-act="ssoToggle" style="flex:1">Continue with SSO</button></div>'+
+    (A.sso?'<form id="fSso" novalidate class="card" style="display:grid;gap:10px">'+fld('ssoEmail','Work email for SSO','email',A.ssoEmail,E.sso,'autocomplete="email"')+'<button type="submit">Find my organization</button>'+(A.ssoMsg?'<p class="sm" role="status">'+esc(A.ssoMsg)+'</p>':'')+'</form>':''));
+  if(r==='signup')h=suSteps(1)+'<h1>Create your account</h1><p>Set up your organization. You’ll verify your email, choose the languages to check, then sign in with your new password.</p>'+(A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+'</div>':'')+
+    '<form id="fSignup" novalidate>'+fld('suName','Full name','text',A.name,E.name,'autocomplete="name"')+fld('suEmail','Work email','email',A.email,E.email,'autocomplete="email"')+fld('suOrg','Organization','text',A.org,E.org,'autocomplete="organization"')+
+    '<div class="field"><label for="suRole">Your role</label><select id="suRole">'+['QA analyst','Product lead','Designer','Developer'].map(x=>'<option'+(A.role===x?' selected':'')+'>'+x+'</option>').join('')+'</select></div>'+
+    fld('suPw','Password','password','',E.pw,'autocomplete="new-password"')+meter('su','')+fld('suPw2','Confirm password','password','',E.pw2,'autocomplete="new-password"')+
+    '<label class="row sm"><input type="checkbox" id="suTerms"'+(A.terms?' checked':'')+' style="width:18px;height:18px;accent-color:var(--indigo)"> I agree to the terms and the data processing notice</label>'+(E.terms?'<span class="ferr">'+esc(E.terms)+'</span>':'')+
+    '<button class="pri wide" type="submit" data-k="suSubmit"'+(A.busy?' disabled':'')+'>'+(A.busy?'Securing your password…':'Create account')+'</button></form>';
+  if(r==='verify-email'){if(!pend){h='<h1>Nothing to verify</h1><p>Start by creating an account.</p><button class="pri wide" data-act="go" data-arg="signup">Create account</button>';}else{
+    const expired=pend.codeExp<Date.now();
+    h=suSteps(2)+'<h1>Verify your email</h1><p>We sent a 6-digit code to <b>'+esc(A.pending)+'</b>. It expires in 10 minutes.</p>'+(A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+'</div>':'')+(A.ok?'<div class="formok" role="status">'+esc(A.ok)+'</div>':'')+
+    '<div class="demo-note">There’s no real email in this demo. Your code is <b class="mono" id="demoCode">'+esc(pend.code)+'</b>.</div>'+
+    '<form id="fVerify" novalidate>'+fld('vfCode','Verification code','text','',E.code,'inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"')+'<button class="pri wide" type="submit"'+(expired||(pend.codeTries||0)>=5?' disabled':'')+'>Verify email</button></form>'+
+    '<div class="row"><button data-act="resendCode" style="flex:1">Send a new code</button><button class="ghost" data-act="go" data-arg="signup">Change email</button></div>';}}
+  if(r==='setup-workspace'){if(!pend||pend.status==='unverified'){h='<h1>Verify your email first</h1><button class="pri wide" data-act="go" data-arg="'+(pend?'verify-email':'signup')+'">Continue</button>';}else{const L=A.locales||['gu','ta'],W=A.widths||[...WIDTHS];
+    h=suSteps(3)+'<h1>Set up your workspace</h1><p>For <b>'+esc(pend.org)+'</b>. You can change all of this later in Organization settings.</p>'+(A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+'</div>':'')+
+    '<form id="fSetup" novalidate><fieldset class="card" style="display:grid;gap:8px;margin:0"><legend style="font-weight:600;padding:0 6px">Languages to check</legend>'+Object.values(LOCALES).map(l=>'<label class="opt"><input type="checkbox" name="stLoc" value="'+l.code+'"'+(L.includes(l.code)?' checked':'')+'><div><b>'+esc(l.label)+'</b><div class="sm muted">Bundled sample screen available now. Your own screens come later with backend intake.</div></div></label>').join('')+(E.loc?'<span class="ferr">'+esc(E.loc)+'</span>':'')+'<span class="sm muted">More languages will be added as backend data arrives.</span></fieldset>'+
+    '<fieldset class="card" style="display:grid;gap:8px;margin:0"><legend style="font-weight:600;padding:0 6px">Default widths</legend><div class="pills">'+WIDTHS.map(w=>'<label class="pill"><input type="checkbox" name="stW" value="'+w+'"'+(W.includes(w)?' checked':'')+'> '+w+'px</label>').join('')+'</div>'+(E.w?'<span class="ferr">'+esc(E.w)+'</span>':'')+'</fieldset>'+
+    fld('stInvite','Invite teammates (optional)','text',A.invite,E.invite,'placeholder="dev@company.com, design@company.com"')+
+    '<button class="pri wide" type="submit">Finish setup</button></form>';}}
+  if(r==='check-email')h='<h1>Check your inbox</h1><p>If an account exists for <b>'+esc(A.email||'that address')+'</b>, we’ve sent a sign-in link. It works once and expires in 15 minutes.</p>'+
+    (A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+'</div>':'')+'<button class="pri wide" data-act="openMagic">Open the sign-in link (demo)</button><button class="wide" data-act="go" data-arg="signin">Use a different email</button><div class="demo-note">There’s no real email in this demo. The button stands in for clicking the link in your inbox.</div>';
+  if(r==='forgot')h=A.resetFor?'<h1>Choose a new password</h1><p>Resetting the password for <b>'+esc(A.resetFor)+'</b>.</p>'+(A.formErr?'<div class="formerr" role="alert">'+esc(A.formErr)+'</div>':'')+'<form id="fReset" novalidate>'+fld('rsPw','New password','password','',E.pw,'autocomplete="new-password"')+meter('rs','')+'<button class="pri wide" type="submit">Save new password</button></form>'
+    :A.sent?'<h1>Check your inbox</h1><div class="formok" role="status">If an account exists for '+esc(A.email)+', we’ve sent a reset link. It expires in 30 minutes.</div><button class="pri wide" data-act="openReset">Open the reset link (demo)</button><button class="wide" data-act="go" data-arg="signin">Back to sign in</button>'
+    :'<h1>Reset your password</h1><p>Enter your work email and we’ll send you a reset link.</p>'+(E.email?'<div class="formerr" role="alert">'+esc(E.email)+'</div>':'')+'<form id="fForgot" novalidate>'+fld('fgEmail','Work email','email',A.email,'','autocomplete="email"')+'<button class="pri wide" type="submit">Send reset link</button></form>';
+  $('#authForm').innerHTML=h;
+  if(A.focus){const el=document.getElementById(A.focus);A.focus=null;el&&el.focus();}}
+const newCode=()=>String(Math.floor(100000+Math.random()*900000));
+const AUTH_SUBMIT={
+  async fSignin(){const A=UI.auth;const email=$('#siEmail').value.trim().toLowerCase(),pw=$('#siPw').value,remember=$('#siRemember').checked;A.email=email;A.err={};A.formErr='';A.ok='';A.unverified=false;
+    if(A.lock&&A.lock>Date.now()){A.formErr='Too many attempts. Try again in '+Math.ceil((A.lock-Date.now())/1000)+' seconds.';return render();}
+    if(!email)A.err.email='Enter your work email.';else if(!EMAIL_RE.test(email))A.err.email='Enter an email address like name@company.com.';
+    if(!pw)A.err.pw='Enter your password.';
+    if(A.err.email||A.err.pw){A.focus=A.err.email?'siEmail':'siPw';return render();}
+    A.busy=true;render();const acc=readAcc()[email];const ok=acc?await verifyCred(acc,email,pw):(await kdf(pw,randHex(16),canPbkdf2()?'pbkdf2-sha256':'x'),false);A.busy=false;
+    if(!ok){A.fails=(A.fails||0)+1;if(A.fails>=5){A.lock=Date.now()+30000;A.fails=0;A.formErr='Too many attempts. Sign-in is paused for 30 seconds.';setTimeout(()=>{if(UI.route==='signin')render();},30100);}else A.formErr='Email or password is incorrect.';A.focus='siPw';return render();}
+    if(acc.status==='unverified'){A.formErr='Verify your email to finish creating this account.';A.unverified=true;A.pending=email;return render();}
+    if(acc.status==='setup'){A.pending=email;return go('setup-workspace');}
+    A.fails=0;signIn(acc,email,'password',remember);},
+  async fSignup(){const A=UI.auth;const v=id=>$('#'+id).value.trim();A.name=v('suName');A.email=v('suEmail').toLowerCase();A.org=v('suOrg');A.role=$('#suRole').value;A.terms=$('#suTerms').checked;const pw=$('#suPw').value,pw2=$('#suPw2').value;A.err={};A.formErr='';
+    if(!A.name)A.err.name='Enter your name.';
+    if(!A.email)A.err.email='Enter your work email.';else if(!EMAIL_RE.test(A.email))A.err.email='Enter an email address like name@company.com.';
+    if(!A.org)A.err.org='Enter your organization name.';
+    if(!pwOk(pw))A.err.pw=PW_RULE;else if(pw!==pw2)A.err.pw2='Passwords don’t match.';
+    if(!A.terms)A.err.terms='Accept the terms to continue.';
+    const ex=readAcc()[A.email];if(!A.err.email&&ex&&ex.status==='active')A.formErr='An account with this email already exists. Sign in instead.';
+    if(Object.keys(A.err).length||A.formErr){A.focus=[['suName','name'],['suEmail','email'],['suOrg','org'],['suPw','pw'],['suPw2','pw2']].find(([,k])=>A.err[k])?.[0]||null;return render();}
+    A.busy=true;render();const cred=await makeCred(pw);A.busy=false;
+    const acc={name:A.name,org:A.org,role:A.role,cred,status:'unverified',code:newCode(),codeExp:Date.now()+600000,codeTries:0,created:Date.now(),prefs:null,invites:[]};
+    if(!saveAcc(A.email,acc)){A.formErr='Browser storage is blocked, so the account can’t be saved. Use the demo account instead.';return render();}
+    UI.auth={pending:A.email,ok:'Account created. Check your email for the code.'};go('verify-email');},
+  fVerify(){const A=UI.auth;const acc=readAcc()[A.pending];const code=$('#vfCode').value.trim();A.err={};A.formErr='';A.ok='';
+    if(!acc)return go('signup');
+    if(acc.codeExp<Date.now()){A.formErr='This code has expired. Send a new one.';return render();}
+    if(!/^\d{6}$/.test(code)){A.err.code='Enter the 6-digit code.';A.focus='vfCode';return render();}
+    if(code!==acc.code){acc.codeTries=(acc.codeTries||0)+1;saveAcc(A.pending,acc);A.formErr=acc.codeTries>=5?'Too many wrong codes. Send a new code.':'That code isn’t right. '+(5-acc.codeTries)+' tries left.';A.focus='vfCode';return render();}
+    acc.status='setup';acc.verifiedAt=Date.now();delete acc.code;saveAcc(A.pending,acc);UI.auth={pending:A.pending};go('setup-workspace');live('Email verified.');},
+  fSetup(){const A=UI.auth;const acc=readAcc()[A.pending];if(!acc)return go('signup');
+    A.locales=[...document.querySelectorAll('input[name=stLoc]:checked')].map(i=>i.value);A.widths=[...document.querySelectorAll('input[name=stW]:checked')].map(i=>+i.value);A.invite=$('#stInvite').value.trim();A.err={};
+    if(!A.locales.length)A.err.loc='Choose at least one language to check.';
+    if(!A.widths.length)A.err.w='Choose at least one width.';
+    const inv=A.invite?A.invite.split(/[,\s]+/).filter(Boolean):[];const bad=inv.filter(e=>!EMAIL_RE.test(e));if(bad.length)A.err.invite='Check these addresses: '+bad.join(', ');
+    if(Object.keys(A.err).length)return render();
+    acc.prefs={locales:A.locales,widths:A.widths.sort((a,b)=>a-b)};acc.invites=[...new Set(inv.map(e=>e.toLowerCase()))];acc.status='active';saveAcc(A.pending,acc);
+    UI.auth={fromSignup:true,email:A.pending,focus:'siPw'};go('signin');},
+  fForgot(){const A=UI.auth;const e=$('#fgEmail').value.trim().toLowerCase();A.email=e;A.err={};if(!EMAIL_RE.test(e)){A.err.email='Enter a valid work email.';return render();}A.sent=true;render();},
+  async fReset(){const A=UI.auth;const pw=$('#rsPw').value;A.err={};if(!pwOk(pw)){A.err.pw=PW_RULE;return render();}
+    const k=A.resetFor;const acc=readAcc()[k];acc.cred=await makeCred(pw);delete acc.pw;if(acc.status!=='active')acc.status=acc.prefs?'active':'setup';saveAcc(k,acc);
+    UI.auth={email:k,ok:'Password updated. Sign in with your new password.',focus:'siPw'};go('signin');},
+  fSso(){const A=UI.auth;const e=$('#ssoEmail').value.trim();A.ssoEmail=e;A.err={};if(!EMAIL_RE.test(e)){A.err.sso='Enter your work email.';return render();}
+    A.ssoMsg='Single sign-on hasn’t been set up for '+e.split('@')[1]+'. An organization admin enables SAML or OIDC in Organization settings. Sign in with email for now.';render();},
+  async fPwChange(){const acc=myAcc();const cur=$('#pcCur').value,nw=$('#pcNew').value;UI.pc={err:{}};
+    if(!cur)UI.pc.err.cur='Enter your current password.';if(!pwOk(nw))UI.pc.err.nw=PW_RULE;
+    if(Object.keys(UI.pc.err).length)return render();
+    if(!(await verifyCred(acc,SESSION.user.email,cur))){UI.pc.err.cur='Current password is incorrect.';return render();}
+    acc.cred=await makeCred(nw);saveAcc(SESSION.user.email,acc);UI.pc={ok:'Password changed. Use it the next time you sign in.'};render();toast('Password changed.');}
+};
+Object.assign(handlers,{
+  demoLogin:async()=>{const accs=readAcc(),k=DEMO.email;if(!accs[k]||!accs[k].cred){accs[k]={name:DEMO.name,org:DEMO.org,role:DEMO.role,cred:await makeCred(DEMO.pw),status:'active',prefs:{locales:['gu','ta'],widths:[...WIDTHS]},invites:[],created:Date.now()};writeAcc(accs);}signIn(accs[k],k,'demo');},
+  openMagic:()=>{const e=(UI.auth.email||'').toLowerCase();const acc=readAcc()[e];if(!acc||acc.status!=='active'){UI.auth.formErr='That link isn’t valid. If you don’t have an account yet, create one.';return render();}signIn(acc,e,'magic-link');},
+  openReset:()=>{const e=(UI.auth.email||'').toLowerCase();if(!readAcc()[e]){UI.auth={email:e,err:{email:'This reset link isn’t valid. Check the email address or create an account.'}};return render();}UI.auth={resetFor:e};render();},
+  resendCode:()=>{const A=UI.auth;const acc=readAcc()[A.pending];if(!acc)return;acc.code=newCode();acc.codeExp=Date.now()+600000;acc.codeTries=0;saveAcc(A.pending,acc);A.formErr='';A.ok='We sent a new code to '+A.pending+'.';render();},
+  resumeVerify:()=>{const p=UI.auth.pending;UI.auth={pending:p};go('verify-email');},
+  startTamil:()=>SESSION?quick('survey_ta'):(UI.next='sample-ta',go('signin'))
+});
+function accountCard(){const acc=myAcc();if(!acc)return '';const P=UI.pc||{};const E=P.err||{};UI.auth=UI.auth||{};
+  return '<div class="cols"><section class="card"><h2>Your account</h2><dl class="kv"><dt>Name</dt><dd>'+esc(acc.name)+'</dd><dt>Email</dt><dd>'+esc(SESSION.user.email)+' '+badge('pass','Verified')+'</dd><dt>Organization</dt><dd>'+esc(acc.org)+'</dd><dt>Role</dt><dd>'+esc(acc.role)+'</dd><dt>Signed in with</dt><dd>'+esc(SESSION.method)+'</dd><dt>Password</dt><dd>'+(acc.cred?esc(acc.cred.algo==='pbkdf2-sha256'?'Salted PBKDF2-SHA256, '+acc.cred.iter.toLocaleString()+' rounds':'Salted hash (fallback)')+' · changed '+esc(when(acc.cred.changed)):'—')+'</dd></dl><p class="sm muted" style="margin:10px 0 0">Your password itself is never stored, only a salted hash. In production this sits with the auth provider on the server.</p></section>'+
+  '<section class="card"><h2>Change password</h2>'+(P.ok?'<div class="formok" role="status" style="margin-bottom:10px">'+esc(P.ok)+'</div>':'')+'<form id="fPwChange" novalidate style="display:grid;gap:10px">'+fld('pcCur','Current password','password','',E.cur,'autocomplete="current-password"')+fld('pcNew','New password','password','',E.nw,'autocomplete="new-password"')+meter('pc','')+'<div><button type="submit">Update password</button></div></form></section></div>';}
+
+function teamRows(){const acc=myAcc();return [{name:SESSION.user.name+' (you)',role:SESSION.user.role,can:'Runs reviews, applies fixes, exports'},...TEAM.slice(1),...((acc&&acc.invites)||[]).map(e=>({name:e,role:'Invited',can:'Invitation pending'}))];}
+
+/* ============ STRIPE TEST-MODE SIMULATOR (mirrors the server; nothing leaves the browser) ============ */
+let BKEY='releaseqa.billing.anon',BILL=null;
+const newBill=()=>({v:1,mode:'simulated',customer:null,pm:null,orders:{},events:[],api:[],processed:[],seq:1,dropNext:false});
+function loadBill(){try{const b=JSON.parse(localStorage.getItem(BKEY)||'null');if(b&&b.v===1&&b.orders&&typeof b.orders==='object'&&Array.isArray(b.events)&&Array.isArray(b.processed))return {...newBill(),...b};}catch{}return newBill();}
+const saveBill=()=>{try{localStorage.setItem(BKEY,JSON.stringify(BILL));}catch{}};
+const WHSEC='whsec_test_releaseqa';
+const sigFor=raw=>'t='+Math.floor(Date.now()/1000)+',v1='+hash(WHSEC+raw)+hash(raw+WHSEC);
+const sigOk=(raw,h)=>!!h&&h.split(',v1=')[1]===hash(WHSEC+raw)+hash(raw+WHSEC);
+const sid=p=>p+'_test_'+Math.random().toString(36).slice(2,12);
+const usd=c=>'USD '+(c/100).toFixed(2);
+const ORDER_ST={draft:['Draft · not finalized','na'],open:['Open · awaiting payment','warn'],requires_action:['Needs authentication','warn'],failed:['Payment failed','fail'],paid:['Paid','pass'],canceled:['Void','na']};
+const ordBadge=o=>'<span class="b '+ORDER_ST[o.state][1]+'">'+ORDER_ST[o.state][0]+'</span>';
+function api(method,path,status,note){BILL.api.unshift({at:Date.now(),method,path,status,note});BILL.api=BILL.api.slice(0,40);}
+const SIM={
+  createCustomer(){const id=sid('cus');BILL.customer={id,email:SESSION.user.email,name:SESSION.org.name,country:'IN',taxId:''};api('POST','/v1/customers',200,'Created test customer '+id+' for '+SESSION.org.name);this.emit('customer.created',{id,email:SESSION.user.email});saveBill();},
+  emit(type,obj,opt={}){const evt={id:sid('evt'),object:'event',type,livemode:false,created:Math.floor(Date.now()/1000),data:{object:{...obj}}};const raw=JSON.stringify(evt);
+    const headers=opt.unsigned?{}:{'stripe-signature':sigFor(raw)};setTimeout(()=>handleWebhook(raw,headers),opt.delay??650);return evt;},
+  quote(review,clientAmount){if(clientAmount!=null&&clientAmount!==300){api('POST','/api/reviews/'+review.id+'/quote',400,'Rejected: the client sent amount '+clientAmount+'. The amount is set by the server only.');saveBill();return {error:'The server rejected the request. Amounts can’t be set from the browser.'};}
+    return {amount:300,currency:'usd',line:'Accepted review: '+review.name};},
+  createInvoice(review){const a=review.acceptance;const idem='accept_'+review.id+'_'+a.runId;const ex=BILL.orders[review.id];
+    if(ex){api('POST','/api/orders (Idempotency-Key: '+idem+')',200,'Idempotent replay: returned the existing invoice '+ex.number+'. No new invoice created.');saveBill();return ex;}
+    const q=this.quote(review);const o={id:sid('ord'),reviewId:review.id,reviewName:review.name,revisionId:a.revisionId,runId:a.runId,amount:q.amount,currency:q.currency,line:q.line,idem,state:'draft',invoiceId:sid('in'),number:'RQA-'+String(BILL.seq++).padStart(4,'0'),createdAt:Date.now(),attempts:0};
+    BILL.orders[review.id]=o;api('POST','/v1/invoices (Idempotency-Key: '+idem+')',200,'Created draft invoice '+o.number+' ('+o.invoiceId+') for '+usd(o.amount)+'. Saved to the order before finalizing.');
+    this.emit('invoice.created',{id:o.invoiceId,amount_due:o.amount,currency:o.currency,customer:BILL.customer.id});
+    if(BILL.dropNext){BILL.dropNext=false;api('POST','/v1/invoices/'+o.invoiceId+'/finalize',0,'Connection dropped before the finalize response. The order keeps the invoice ID, so Resume can finish safely.');saveBill();return o;}
+    this.finalize(o);return o;},
+  finalize(o){o.state='open';api('POST','/v1/invoices/'+o.invoiceId+'/finalize',200,'Finalized '+o.number+'. Hosted invoice link issued.');this.emit('invoice.finalized',{id:o.invoiceId,amount_due:o.amount,currency:o.currency});saveBill();},
+  pay(o,outcome){o.attempts++;const base={id:o.invoiceId,currency:o.currency,customer:BILL.customer.id};UI.awaiting=o.id;
+    if(outcome==='succeed')this.emit('invoice.paid',{...base,amount_paid:o.amount},{delay:1100});
+    else if(outcome==='decline')this.emit('invoice.payment_failed',{...base,amount_paid:0,failure:'card_declined'},{delay:1100});
+    else if(outcome==='3ds')this.emit('invoice.payment_action_required',{...base,amount_paid:0},{delay:900});
+    saveBill();},
+  void(o){api('POST','/v1/invoices/'+o.invoiceId+'/void',200,'Voided '+o.number+'.');this.emit('invoice.voided',{id:o.invoiceId});saveBill();},
+  addCard(){api('POST','/v1/setup_intents',200,'SetupIntent confirmed with a Stripe test card.');BILL.pm={brand:'Visa',last4:'4242',exp:'12/30'};this.emit('setup_intent.succeeded',{customer:BILL.customer.id});this.emit('payment_method.attached',{customer:BILL.customer.id,card:{brand:'visa',last4:'4242'}},{delay:900});saveBill();},
+  updateCustomer(d){Object.assign(BILL.customer,d);api('POST','/v1/customers/'+BILL.customer.id,200,'Updated billing details.');this.emit('customer.updated',{id:BILL.customer.id});saveBill();}
+};
+function handleWebhook(raw,headers){const log={id:'(unparsed)',type:'(unknown)',at:Date.now(),invoice:'',sig:'',result:'',note:'',raw,headers};
+  const done=()=>{BILL.events.unshift(log);BILL.events=BILL.events.slice(0,60);saveBill();if(SESSION)render();if(UI.invoiceFor)renderInvoice();if($('#acceptDlg').open)renderAccept();};
+  const h=headers['stripe-signature'];
+  let evt=null;try{evt=JSON.parse(raw);log.id=evt.id;log.type=evt.type;log.invoice=evt.data?.object?.id?.startsWith('in_')?evt.data.object.id:'';}catch{}
+  if(!h){log.sig='missing';log.result='rejected';log.note='400: no Stripe-Signature header. Ignored.';return done();}
+  if(!sigOk(raw,h)||!evt){log.sig='mismatch';log.result='rejected';log.note='400: signature doesn’t match the raw body. Ignored.';return done();}
+  log.sig='verified';
+  if(BILL.processed.includes(evt.id)){log.result='duplicate';log.note='200: event already processed. Ignored, order unchanged.';return done();}
+  const obj=evt.data.object;const o=Object.values(BILL.orders).find(x=>x.invoiceId===obj.id);
+  const needOrder=['invoice.paid','invoice.payment_failed','invoice.payment_action_required','invoice.voided'].includes(evt.type);
+  if(needOrder&&!o){log.result='rejected';log.note='404: no order for this invoice.';return done();}
+  if(evt.type==='invoice.paid'){
+    if(obj.amount_paid!==o.amount||obj.currency!==o.currency){log.result='rejected';log.note='400: amount or currency doesn’t match the order ('+obj.amount_paid+' '+obj.currency+' vs '+o.amount+' '+o.currency+'). Order unchanged.';return done();}
+    if(o.state!=='paid'){o.state='paid';o.paidAt=Date.now();o.paidEvent=evt.id;log.note='Order '+o.number+' moved to Paid (single atomic transition).';}else log.note='Order already paid. No change.';}
+  else if(evt.type==='invoice.payment_failed'){if(o.state!=='paid'){o.state='failed';}log.note='Order '+o.number+' marked as payment failed. Invoice stays open for retry.';}
+  else if(evt.type==='invoice.payment_action_required'){if(o.state!=='paid')o.state='requires_action';log.note='Customer has to complete authentication.';}
+  else if(evt.type==='invoice.voided'){if(o.state!=='paid')o.state='canceled';log.note='Order '+o.number+' canceled.';}
+  else log.note='Acknowledged.';
+  log.result='processed';BILL.processed.push(evt.id);if(o&&UI.awaiting===o.id&&evt.type!=='invoice.created'&&evt.type!=='invoice.finalized')UI.awaiting=null;
+  if(evt.type==='invoice.paid')live('Payment confirmed by a verified webhook. Order is paid.');
+  done();}
+const TOOLS={
+  replay(){const e=BILL.events.find(x=>x.result==='processed');if(!e)return toast('Nothing to replay yet.');setTimeout(()=>handleWebhook(e.raw,e.headers),300);toast('Replaying '+e.id+'…');},
+  unsigned(){const e=BILL.events.find(x=>x.raw&&x.sig==='verified');if(!e)return toast('No event to resend yet.');setTimeout(()=>handleWebhook(e.raw,{}),300);toast('Sending the event without a signature…');},
+  forged(){const e=BILL.events.find(x=>x.raw&&x.sig==='verified');if(!e)return toast('No event to forge yet.');const evt=JSON.parse(e.raw);evt.id=sid('evt');evt.type='invoice.paid';evt.data.object.amount_paid=300;const raw=JSON.stringify(evt);setTimeout(()=>handleWebhook(raw,e.headers),300);toast('Sending a body with a reused, non-matching signature…');},
+  wrongAmount(){const o=Object.values(BILL.orders).find(x=>x.state!=='canceled');if(!o)return toast('Create an invoice first.');SIM.emit('invoice.paid',{id:o.invoiceId,amount_paid:1,currency:o.currency},{delay:300});toast('Sending a signed invoice.paid for USD 0.01…');}
+};
+function receipt(o){return ['# Receipt '+o.number,'','Release QA · Stripe test mode (simulated)','','- Billed to: '+(BILL.customer?.name||'')+' <'+(BILL.customer?.email||'')+'>','- Invoice: '+o.invoiceId,'- Item: '+o.line,'- Revision / run: '+o.revisionId+' / '+o.runId,'- Amount: '+usd(o.amount),'- Paid: '+new Date(o.paidAt).toLocaleString(),'- Confirmed by webhook event: '+o.paidEvent,'','Test-mode document. No real payment was taken.'].join('\n');}
+
+/* ---------- invoice view ---------- */
+function renderInvoice(){const o=Object.values(BILL.orders).find(x=>x.id===UI.invoiceFor);if(!o)return;
+  $('#invH').textContent='Invoice '+o.number;const waiting=UI.awaiting===o.id;
+  $('#invBody').innerHTML='<div class="inv-doc"><div class="row" style="justify-content:space-between"><div><b style="font-size:18px">Release QA</b><div class="sm muted">Invoice '+esc(o.number)+' · '+esc(o.invoiceId)+'</div></div>'+ordBadge(o)+'</div>'+
+  '<dl class="kv"><dt>Billed to</dt><dd>'+esc(BILL.customer.name)+' · '+esc(BILL.customer.email)+'</dd><dt>Customer</dt><dd><code>'+esc(BILL.customer.id)+'</code></dd><dt>Issued</dt><dd>'+esc(new Date(o.createdAt).toLocaleDateString())+'</dd><dt>Due</dt><dd>On receipt</dd></dl>'+
+  '<div class="tbl" style="margin:0"><table><thead><tr><th>Item</th><th>Qty</th><th>Amount</th></tr></thead><tbody><tr><td>'+esc(o.line)+'<div class="sm muted">Locked to '+esc(o.revisionId)+' / '+esc(o.runId)+'</div></td><td class="num">1</td><td class="num">'+usd(o.amount)+'</td></tr></tbody></table></div><div class="inv-total"><span>Total due</span><span>'+usd(o.state==='paid'?0:o.amount)+'</span></div></div>'+
+  (o.state==='paid'?'<div class="card"><b>Paid</b> · confirmed by verified webhook <code>'+esc(o.paidEvent)+'</code> at '+esc(new Date(o.paidAt).toLocaleTimeString())+'.<div class="row" style="margin-top:10px"><button data-act="receipt" data-arg="'+esc(o.id)+'">Download receipt</button></div></div>'
+  :o.state==='canceled'?'<div class="card">This invoice was voided. Nothing is owed.</div>'
+  :waiting?'<div class="card"><p class="wait" role="status" style="margin:0">Back from the payment step. Waiting for a verified webhook before changing the order…</p></div>'
+  :o.state==='requires_action'?'<div class="card" style="display:grid;gap:10px"><b>The bank asks for authentication (3-D Secure test).</b><div class="outcomes"><button data-act="payOut" data-arg="succeed">Complete authentication<span>Payment succeeds after the challenge</span></button><button data-act="payOut" data-arg="decline">Fail authentication<span>Payment fails</span></button></div></div>'
+  :o.state==='draft'?'<div class="card">This invoice hasn’t been finalized yet, so it can’t be paid. <button data-act="resumeInv" data-arg="'+esc(o.id)+'">Resume and finalize</button></div>'
+  :'<div class="card" style="display:grid;gap:10px"><b>'+(o.state==='failed'?'The last payment failed. Try again':'Pay this invoice')+'</b><p class="sm muted" style="margin:0">Pick a test outcome. In production this step is the Stripe Hosted Invoice Page, and the customer enters their card there, never in Release QA.'+(BILL.pm?' Saved test card: '+BILL.pm.brand+' •••• '+BILL.pm.last4+'.':'')+'</p><div class="outcomes"><button data-act="payOut" data-arg="succeed">Payment succeeds<span>invoice.paid webhook</span></button><button data-act="payOut" data-arg="decline">Card declined<span>invoice.payment_failed</span></button><button data-act="payOut" data-arg="3ds">Needs authentication<span>3-D Secure challenge</span></button><button data-act="closeInvoice">Close without paying<span>Order stays open</span></button></div></div>');}
+function openInvoice(id){UI.invoiceFor=id;$('#invoiceView').hidden=false;renderInvoice();$('[data-act=closeInvoice]').focus();}
+
+/* ---------- accept dialog: invoice section ---------- */
+function acceptBilling(){const a=S.acceptance;
+  if(BILL.mode!=='simulated')return '<p style="margin:0"><b>USD 3.00</b> <span class="muted">· 1 accepted review</span></p><p class="sm" style="margin:0">'+badge('warn','Sandbox setup pending')+' Stripe keys aren’t configured, so no invoice is created. You can switch on simulated test mode in Billing.</p>';
+  if(!a)return '<p style="margin:0"><b>USD 3.00</b> <span class="muted">· quoted by the server once you accept</span></p><p class="sm muted" style="margin:0">Accept the review first. The invoice is tied to the locked record.</p>';
+  const o=BILL.orders[S.id];
+  if(!o)return '<p style="margin:0"><b>USD 3.00</b> <span class="muted">· server quote for this accepted review</span></p><div class="row"><button class="pri" data-act="createInvoice" data-k="createInvoice">Create invoice</button><button data-act="tamper">Test: send USD 0.01 from the browser</button></div><p class="sm muted" style="margin:0">Uses Idempotency-Key <code>accept_'+esc(S.id)+'_'+esc(a.runId)+'</code>. Retries return the same invoice.</p>';
+  return '<p style="margin:0"><b>'+esc(o.number)+'</b> · '+usd(o.amount)+' '+ordBadge(o)+'</p>'+(UI.awaiting===o.id?'<p class="wait sm" role="status" style="margin:0">Waiting for verified webhook…</p>':'')+
+  '<div class="row">'+(o.state==='draft'?'<button class="pri" data-act="resumeInv" data-arg="'+esc(o.id)+'">Resume and finalize</button>':o.state==='paid'?'<button data-act="receipt" data-arg="'+esc(o.id)+'">Download receipt</button>':o.state==='canceled'?'':'<button class="pri" data-act="openInvoice" data-arg="'+esc(o.id)+'" data-k="openInvoice">'+(o.state==='failed'?'Retry payment':'Open invoice')+'</button>')+
+  '<button data-act="createInvoice">Repeat request (same key)</button><button class="ghost" data-act="go" data-arg="billing">View in Billing</button></div>';}
+
+/* ---------- billing page ---------- */
+function renderBilling(){const B=BILL,O=Object.values(B.orders).sort((a,b)=>b.createdAt-a.createdAt),sim=B.mode==='simulated';
+  const sum=f=>O.filter(f).reduce((n,o)=>n+o.amount,0);const acc=Repo.list().filter(r=>r.acceptance).length;
+  const evRow=e=>'<tr><td data-l="Event"><code>'+esc(e.type)+'</code><div class="sm muted mono">'+esc(e.id)+'</div></td><td data-l="Signature">'+(e.sig==='verified'?badge('pass','Verified'):badge('fail',e.sig==='missing'?'Missing':'Mismatch'))+'</td><td data-l="Result">'+(e.result==='processed'?badge('pass','Processed'):e.result==='duplicate'?badge('unavailable','Duplicate, ignored'):badge('fail','Rejected'))+'</td><td data-l="Detail" class="sm">'+esc(e.note)+'</td><td data-l="Time" class="num sm">'+esc(new Date(e.at).toLocaleTimeString())+'</td></tr>';
+  $('#pg-billing').innerHTML='<div class="ph"><div><h1>Billing</h1><p>One invoice per accepted review, created on the server against a locked record.</p></div><div class="field" style="min-width:250px"><label for="billMode" class="sm">Billing mode</label><select id="billMode"><option value="simulated"'+(sim?' selected':'')+'>Stripe test mode (simulated)</option><option value="pending"'+(sim?'':' selected')+'>Keys not configured</option></select></div></div>'+
+  '<p class="note">'+(sim?'<span class="b warn">Simulated</span> Nothing leaves your browser. Each step below mirrors a server call to Stripe test mode, listed under “API requests”.':'<span class="b warn">Sandbox setup pending</span> Without keys and storage, no invoices are created and nothing is marked paid. The rest of the app works normally.')+'</p>'+
+  '<div class="kpis">'+[[acc,'Accepted reviews'],[usd(sum(o=>o.state!=='canceled')),'Invoiced'],[usd(sum(o=>o.state==='paid')),'Paid'],[usd(sum(o=>['open','failed','requires_action','draft'].includes(o.state))),'Outstanding']].map(([n,l])=>'<div class="card kpi"><b style="font-size:28px">'+n+'</b><span>'+l+'</span></div>').join('')+'</div>'+
+  '<div class="cols"><section class="card" style="padding:16px 16px 4px"><h2>Invoices</h2>'+(O.length?'<div class="tbl" style="margin:0"><table class="stack"><thead><tr><th>Invoice</th><th>Review</th><th>Amount</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>'+O.map(o=>'<tr><td data-l="Invoice"><b>'+esc(o.number)+'</b><div class="sm muted mono">'+esc(o.invoiceId)+'</div></td><td data-l="Review">'+esc(o.reviewName)+'<div class="sm muted">'+esc(o.revisionId)+' / '+esc(o.runId)+'</div></td><td data-l="Amount" class="num">'+usd(o.amount)+'</td><td data-l="Status">'+ordBadge(o)+'</td><td data-l="Created" class="num sm">'+esc(when(o.createdAt))+'</td><td data-l=""><div class="row">'+
+    (o.state==='draft'?'<button data-act="resumeInv" data-arg="'+esc(o.id)+'">Resume</button>':'')+(['open','failed','requires_action'].includes(o.state)?'<button data-act="openInvoice" data-arg="'+esc(o.id)+'">'+(o.state==='failed'?'Retry':'Open')+'</button><button class="ghost" data-act="voidInv" data-arg="'+esc(o.id)+'">Void</button>':'')+(o.state==='paid'?'<button data-act="receipt" data-arg="'+esc(o.id)+'">Receipt</button>':'')+'</div></td></tr>').join('')+'</tbody></table></div>'
+    :'<div class="empty"><span class="big">No invoices yet</span><span class="muted">Accept a verified review, then create its invoice from the Accept dialog.</span>'+(S?'<button data-act="go" data-arg="review">Open current review</button>':'')+'</div>')+'</section>'+
+  '<section class="card" style="display:grid;gap:12px"><div><h2>Customer</h2>'+(B.customer?'<dl class="kv"><dt>Stripe ID</dt><dd><code>'+esc(B.customer.id)+'</code></dd><dt>Price</dt><dd>USD 3 per accepted review (example)</dd></dl>':'<p class="muted sm">Not created yet.</p>')+'</div>'+
+    '<div><h2>Payment method</h2>'+(B.pm?'<p style="margin:0">'+esc(B.pm.brand)+' •••• '+esc(B.pm.last4)+' · expires '+esc(B.pm.exp)+' '+badge('pass','Default')+'</p>':'<p class="sm muted" style="margin:0 0 8px">None saved. In production you add a card on a Stripe-hosted page. Release QA never sees card numbers.</p><button data-act="addCard"'+(sim&&B.customer?'':' disabled')+'>Add a test card (SetupIntent)</button>')+'</div>'+
+    '<form id="fBilling" novalidate style="display:grid;gap:10px"><h2 style="margin:0">Billing details</h2>'+fld('bdName','Company name','text',B.customer?.name,'','')+fld('bdEmail','Billing email','email',B.customer?.email,UI.bdErr,'')+'<div class="field"><label for="bdCountry">Country</label><select id="bdCountry">'+[['IN','India'],['US','United States'],['GB','United Kingdom'],['SG','Singapore'],['AE','United Arab Emirates']].map(([c,n])=>'<option value="'+c+'"'+(B.customer?.country===c?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'+fld('bdTax','Tax ID (optional)','text',B.customer?.taxId,'','placeholder="e.g. GSTIN"')+'<div class="row"><button type="submit"'+(sim&&B.customer?'':' disabled')+'>Save details</button><button type="button" data-act="portal"'+(sim?'':' disabled')+'>Open customer portal</button></div></form></section></div>'+
+  '<div class="cols" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)"><section class="card" style="padding:16px 16px 4px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Webhook events</h2><span class="sm muted">POST /api/stripe/webhook</span></div><p class="sm muted">Every event is checked against the raw body, de-duplicated by event ID and matched against the order.</p><div class="row" style="margin-bottom:8px"><button data-act="tool" data-arg="replay"'+(sim?'':' disabled')+'>Replay last event</button><button data-act="tool" data-arg="unsigned"'+(sim?'':' disabled')+'>Send unsigned</button><button data-act="tool" data-arg="forged"'+(sim?'':' disabled')+'>Send forged body</button><button data-act="tool" data-arg="wrongAmount"'+(sim?'':' disabled')+'>Send wrong amount</button></div>'+
+    (B.events.length?'<div class="tbl" style="margin:0;max-height:420px;overflow:auto"><table class="stack"><thead><tr><th>Event</th><th>Signature</th><th>Result</th><th>Detail</th><th>Time</th></tr></thead><tbody>'+B.events.map(evRow).join('')+'</tbody></table></div>':'<p class="muted sm">No events yet.</p>')+'</section>'+
+  '<section class="card"><h2>API requests</h2><label class="sm" style="display:flex;gap:8px;align-items:flex-start;margin-bottom:8px"><input type="checkbox" id="dropNext"'+(B.dropNext?' checked':'')+(sim?'':' disabled')+' style="width:18px;height:18px;accent-color:var(--indigo)"> Drop the connection after the next invoice is created (recovery test)</label>'+
+    (B.api.length?'<ul class="alist" style="max-height:420px;overflow:auto">'+B.api.map(x=>'<li style="display:grid;gap:2px"><span class="row"><code>'+esc(x.method)+'</code><span class="mono sm" style="overflow-wrap:anywhere">'+esc(x.path)+'</span>'+(x.status===200?badge('pass','200'):x.status===0?badge('warn','No response'):badge('fail',String(x.status)))+'</span><span class="sm">'+esc(x.note)+'</span><span class="sm muted">'+esc(new Date(x.at).toLocaleTimeString())+'</span></li>').join('')+'</ul>':'<p class="muted sm">No requests yet.</p>')+'</section></div>'+
+  '<section class="card" style="margin-top:12px"><h2>What the real server does</h2><div class="cols3" style="margin-top:0">'+[['POST /api/reviews/:id/accept','Locks scope, revision and run. Creates one order (unique on review ID).'],['POST /api/orders/:id/invoice','Server-owned quote, Stripe invoice with Idempotency-Key, saves the invoice ID before finalizing, resumable.'],['POST /api/stripe/webhook','Raw-body signature check, event de-duplication, invoice/amount/currency match, atomic move to Paid.']].map(([t,d])=>'<div><code>'+t+'</code><p class="sm muted" style="margin:6px 0 0">'+d+'</p></div>').join('')+'</div><p class="sm muted" style="margin:10px 0 0">Server-only environment variables (names only): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. No review content, screenshots or language text is ever sent to Stripe.</p></section>';}
+
+/* boot */
+SESSION=loadSession();scopeStorage();if(SESSION&&!BILL.customer)SIM.createCustomer();
+const last=SESSION?Repo.last():null;if(last)S=last;
+render();
+if(last&&UI.route==='review')live('Resumed your saved review: '+last.name);
+}
+</script>
+</body>
+</html>

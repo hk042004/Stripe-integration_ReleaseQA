@@ -78,3 +78,5 @@ dialog label { display: flex; gap: 7px; margin: 7px 0; }
 .language-form { display: grid; gap: 10px; max-width: 620px; margin-top: 14px; }
 .language-form label { display: grid; gap: 4px; }
 .language-form input, .language-form textarea { border: 1px solid #c9d2e4; border-radius: 8px; padding: .55rem; }
+.grammar-assist { margin-top: 16px; padding-top: 12px; border-top: 1px solid #dce3ed; }
+.grammar-assist ul { padding-left: 18px; }

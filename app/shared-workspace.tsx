@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Review } from "../lib/contract";
+import type { LanguageCase, Review } from "../lib/contract";
 import { ProjectWorkspace } from "./project-workspace";
 import { activeEvidence } from "../lib/review-evidence";
 import { acceptedSchema, orderSchema, passwordSignIn, passwordSignUp, refreshAuthSession, requestPasswordReset, updatePassword,
@@ -10,7 +10,10 @@ import { acceptedSchema, orderSchema, passwordSignIn, passwordSignUp, refreshAut
 
 type Acceptance = { id: string; revisionId: string; retestId: string };
 
-export function SharedWorkspace({ review, onLoad, localBusy }: { review: Review | null; onLoad: (review: Review) => void; localBusy: boolean }) {
+export function SharedWorkspace({ review, onLoad, localBusy, languageCases = [], onApplySuggestion }: {
+  review: Review | null; onLoad: (review: Review) => void; localBusy: boolean;
+  languageCases?: LanguageCase[]; onApplySuggestion?: (caseId: string, suggestion: string) => void;
+}) {
   const [config, setConfig] = useState<WorkspaceConfig | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -169,7 +172,8 @@ export function SharedWorkspace({ review, onLoad, localBusy }: { review: Review 
         {authMode !== "reset" && <button type="button" disabled={locked} onClick={() => setAuthMode("reset")}>Forgot password?</button>}
       </div>
     </form>}
-    {token && <ProjectWorkspace token={token} meteredBilling={config?.meteredBilling === true} />}
+    {token && <ProjectWorkspace token={token} meteredBilling={config?.meteredBilling === true}
+      languageCases={languageCases} onApplySuggestion={onApplySuggestion} />}
     {token && review && <div className="controls">
       <button disabled={locked} onClick={load}>Load shared review</button>
       <button disabled={locked || current} onClick={sync}>Save to shared workspace</button>

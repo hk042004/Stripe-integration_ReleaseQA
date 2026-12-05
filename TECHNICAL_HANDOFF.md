@@ -26,7 +26,7 @@ The Supabase migrations create reviews, acceptances, flat invoice orders, worksp
 
 The new subscription code is in `lib/server/metered-subscription.ts` and `app/api/workspaces/[id]/subscription/route.ts`. It validates a Stripe metered price, opens subscription Checkout, and maps Stripe customer/subscription IDs back to a workspace when a subscription webhook arrives. `lib/server/stripe.ts` verifies webhook signatures and dispatches subscription events or the older invoice events.
 
-`lib/server/ai-usage.ts` stores one receipt per operation ID and submits a Stripe `billing/meter_events` event named `ai_credits_consumed`. It is **not called from any product action**. A server-side Gemini text-review function exists in lib/server/gemini-review.ts, but no product route invokes it yet. The image model is configured but no image-generation call exists. The deterministic layout scans are free.
+`lib/server/ai-usage.ts` stores one receipt per operation ID and submits a Stripe `billing/meter_events` event named `ai_credits_consumed`. `POST /api/workspaces/{id}/ai/grammar` runs one grammar review, persists it under a client operation ID, and charges 1 credit once: prepaid balance first, otherwise the meter. Replays return the stored result. Failed reviews cost nothing. Pack purchases use `POST /api/workspaces/{id}/credits` and are granted only after `checkout.session.completed`. A server-side Gemini text-review function also exists in lib/server/gemini-review.ts for token-priced usage. The image model is configured but no image-generation call exists. The deterministic layout scans are free.
 
 ## Critical gaps and defects to resolve
 

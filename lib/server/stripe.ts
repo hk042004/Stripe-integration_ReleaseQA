@@ -27,14 +27,17 @@ export function stripeConfig() {
   return { key, webhookSecret, url, secret };
 }
 
-export async function stripeRequest<T>(key: string, path: string, schema: z.ZodType<T>, fields?: Record<string, string>, idempotencyKey?: string) {
+export async function stripeRequest<T>(
+  key: string, path: string, schema: z.ZodType<T>, fields?: Record<string, string>, idempotencyKey?: string,
+  failure = "Stripe could not prepare the test invoice. Retry to resume the same order.",
+) {
   const headers = new Headers({ authorization: "Bearer " + key, "Stripe-Version": "2026-11-18.endive" });
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   const response = await fetch("https://api.stripe.com/v1/" + path, {
     headers, method: fields ? "POST" : "GET", body: fields ? new URLSearchParams(fields) : undefined,
     cache: "no-store", signal: AbortSignal.timeout(8000),
   });
-  if (!response.ok) throw new RequestError(502, "Stripe could not prepare the test invoice. Retry to resume the same order.");
+  if (!response.ok) throw new RequestError(502, failure);
   return schema.parse(await response.json());
 }
 
@@ -74,6 +77,14 @@ export async function recordStripeEvent(request: Request) {
   if (["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"].includes(type)) {
     const { syncMeteredSubscription } = await import("./metered-subscription");
     return syncMeteredSubscription(config, data.object);
+  }
+  if (type === "checkout.session.completed") {
+    const { grantPackFromSession } = await import("./credit-packs");
+    return grantPackFromSession(config, data.object);
+  }
+  if (type === "charge.refunded") {
+    const { refundPackFromCharge } = await import("./credit-packs");
+    return refundPackFromCharge(config, data.object);
   }
   const status = type === "invoice.paid" ? "paid" : (type === "invoice.payment_failed" || type === "invoice.marked_uncollectible") ? "failed" :
     type === "invoice.voided" ? "canceled" : null;

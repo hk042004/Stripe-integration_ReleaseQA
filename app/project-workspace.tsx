@@ -1,13 +1,18 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
+import type { LanguageCase } from "../lib/contract";
 import { sharedRequest } from "../lib/shared-client";
+import { GrammarAssist } from "./grammar-assist";
 
 const named = z.object({ id: z.uuid(), name: z.string() });
 const member = z.object({ workspace: named, role: z.enum(["owner", "reviewer", "approver"]) });
 type Membership = z.infer<typeof member>;
 type Project = z.infer<typeof named>;
 
-export function ProjectWorkspace({ token, meteredBilling }: { token: string; meteredBilling: boolean }) {
+export function ProjectWorkspace({ token, meteredBilling, languageCases = [], onApplySuggestion }: {
+  token: string; meteredBilling: boolean; languageCases?: LanguageCase[];
+  onApplySuggestion?: (caseId: string, suggestion: string) => void;
+}) {
   const [memberships, setMemberships] = useState<Membership[] | null>(null);
   const [workspaceId, setWorkspaceId] = useState("");
   const [projects, setProjects] = useState<Project[] | null>(null);
@@ -89,14 +94,17 @@ export function ProjectWorkspace({ token, meteredBilling }: { token: string; met
       const result = z.object({
         status: z.enum(["open", "active", "inactive", "complete", "expired"]),
         url: z.url({ protocol: /^https$/, hostname: /^checkout\.stripe\.com$/ }).nullable(),
+        subscriptionStatus: z.string().optional(),
       }).parse(await response.json());
       if (result.status === "open" && result.url) {
         window.location.assign(result.url);
         return;
       }
+      const paymentFailed = result.subscriptionStatus === "past_due" || result.subscriptionStatus === "unpaid";
       setBillingMessage(result.status === "active" ? "Your metered subscription is active."
         : result.status === "complete" ? "Checkout is complete. Stripe is confirming the subscription."
-        : result.status === "inactive" ? "Your subscription is inactive. Check its status in Stripe."
+        : result.status === "inactive" && paymentFailed ? "The latest payment failed. Update the card in Stripe. A second subscription was not started."
+        : result.status === "inactive" ? "This subscription is not active. If it was canceled, choose Set up AI credit billing again."
         : "Checkout is unavailable. Please try again.");
     } catch (cause) {
       setBillingMessage(cause instanceof Error ? cause.message : "Checkout could not be opened.");
@@ -131,6 +139,7 @@ export function ProjectWorkspace({ token, meteredBilling }: { token: string; met
           onChange={event => setProjectName(event.target.value)} /></label>
         <button disabled={busy || !projectName.trim()}>Create project</button>
       </form>}
+      <GrammarAssist token={token} workspaceId={workspaceId} role={selected.role} cases={languageCases} onApplySuggestion={onApplySuggestion} />
     </>}
     {error && <div className="controls"><p role="alert" className="message">{error}</p>
       <button disabled={busy} onClick={() => { setError(""); setReload(value => value + 1); }}>Reload projects</button>
